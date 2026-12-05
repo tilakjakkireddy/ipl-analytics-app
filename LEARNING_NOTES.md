@@ -193,3 +193,92 @@ it replaces names with small integer IDs, keeps only dashboard columns, uses
 1- and 2-byte integers, and runs `VACUUM`. That cut the file from 45.6 MB to
 21.2 MB without losing any matches or deliveries. The trade-off is that app
 queries must join lookup tables to show names.
+
+---
+
+## Phase 3 - Correct match outcomes, metrics library, and analysis notebook
+
+### What was built
+
+- Fixed match outcomes using Cricsheet's `eliminator` field:
+  - `result_type` is now `normal`, `tie_so`, or `no_result`.
+  - `winner` now includes super-over winners.
+  - New `margin_type` column (`runs`, `wickets`, `super_over`, `none`) so the
+    margin number is no longer ambiguous.
+- Excluded `no_result` matches from every win-percentage denominator in the
+  SQL queries and in the metrics library.
+- Rebuilt `data/ipl.db` and `data/app/ipl_app.db` with the new columns.
+- Added `src/metrics.py`, a reusable library of 11 DataFrame-returning
+  functions plus safe arithmetic helpers.
+- Added `docs/metrics_definitions.md` documenting every formula and threshold.
+- Added `tests/test_metrics.py` (12 tests) covering totals, known player
+  values, hand-made formula checks, phase sums, and divide-by-zero safety.
+- Built and executed `notebooks/02_analysis.ipynb` with 9 analysis sections,
+  Plotly charts, and 17 computed insights (0.44 MB, under the 5 MB limit).
+- Wrote `docs/insights.md` with the top 10 plain-language findings.
+
+### Why it was built that way
+
+- A tied match is not a "no winner". Cricsheet stores the super-over winner in
+  a separate `eliminator` key, so reading only `winner` made 16 real results
+  disappear. Splitting `result_type` from `margin_type` keeps "how it was
+  decided" separate from "by how much", which is easier to query and plot.
+- No-result matches have no winner, so including them in the denominator would
+  make every team's win rate look worse. Using decided matches is the standard
+  cricket convention.
+- The notebook imports `src/metrics.py` instead of writing SQL inline so the
+  same logic powers the notebook, the tests, and the future Streamlit app.
+  One definition, one place to fix.
+- Rate metrics return `None` (SQL uses `NULLIF`) instead of dividing by zero,
+  so small samples show as missing rather than `inf`.
+
+### Key concepts
+
+- Outcome modeling: separating `result_type` (normal / super over / no result)
+  from margin, and defining the denominator explicitly.
+- Cricket scoring rules: wides are not balls faced, no-balls are; byes and
+  leg-byes are not charged to the bowler; run outs and retired hurt are not
+  bowler wickets.
+- Phase splits: powerplay (1-6), middle (7-15), death (16-20).
+- Safe division with `NULLIF` in SQL and `safe_divide` in Python.
+- Threshold-filtered leaderboards (`min_balls`) to avoid tiny-sample leaders.
+- Notebook reproducibility: executing with `nbconvert` and committing outputs.
+
+### Dataset result
+
+- 1,243 matches: 1,218 normal, 16 super-over, 9 no-result.
+- 1,234 decided matches used for win percentages.
+- 29 pytest tests passing; 13 SQL sanity checks passing.
+- Key numbers: Kohli 9,346 runs; Chahal 233 wickets; Rohit 7,331 runs;
+  GT best all-time win rate 61.04%; fielding-first toss winners win 54.39%.
+
+### Interview questions
+
+**1. Why exclude no-result matches from a win percentage, and how do you treat
+a super-over tie?**
+
+A win percentage answers "when a result was possible, how often did this team
+win?" An abandoned match has no winner, so counting it in the denominator
+punishes both teams for the weather. I therefore divide wins by decided matches
+only. A tied match that goes to a super over does have a winner, recorded in
+Cricsheet's `eliminator` field, so it counts as a normal win and loss. I keep
+`result_type = 'tie_so'` so I can still report how many matches went to a super
+over without distorting the win rate.
+
+**2. Why use `NULLIF` in SQL and a `safe_divide` helper in Python?**
+
+A rate metric like strike rate is `runs / balls x 100`. If a player faced zero
+balls, plain division either errors or returns infinity/NaN. `NULLIF(balls, 0)`
+turns the denominator into `NULL`, so SQL returns `NULL` instead of failing.
+The Python `safe_divide` does the same and returns `None`. This keeps small
+samples visible as "no value" instead of letting an infinite number win a
+leaderboard.
+
+**3. Why put metrics in a module instead of writing SQL directly in the
+notebook?**
+
+If the notebook, the tests, and the app each write their own SQL, the same
+metric can drift into three slightly different definitions. A single module
+means strike rate, economy, and phase boundaries are defined once and tested
+once. It also makes the notebook readable: each cell is a function call plus a
+chart, not 40 lines of SQL, so a reviewer can see the analysis logic quickly.

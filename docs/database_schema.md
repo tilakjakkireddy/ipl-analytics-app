@@ -35,8 +35,11 @@ with a foreign key, because a match can have no winner).
 - `city` - host city, or `none` when the source omits it.
 - `team1`, `team2` - the two franchises.
 - `toss_winner`, `toss_decision` - toss result (`bat` or `field`).
-- `winner` - winning franchise, or `none` for a tie/no-result.
-- `result`, `result_type`, `result_margin` - e.g. `won by 5 wickets` / `wickets` / `5`.
+- `winner` - winning franchise (including super-over winners), or `none` for a no-result.
+- `result` - text summary, e.g. `won by 5 wickets` or `won in super over`.
+- `result_type` - `normal`, `tie_so` (decided by super over), or `no_result`.
+- `result_margin` - run or wicket margin for normal results.
+- `margin_type` - `runs`, `wickets`, `super_over`, or `none`.
 - `method` - `D/L` when the Duckworth-Lewis method applied, else `none`.
 - `player_of_match`, `match_number` - award and tournament match number.
 
@@ -72,3 +75,5 @@ with a foreign key, because a match can have no winner).
 - 295,732 deliveries match the 295,732 clean rows.
 - No delivery references a missing match.
 - `match_id` is unique in `matches`.
+- Every `tie_so` match has a recorded super-over winner.
+- Win-percentage queries exclude `no_result` matches from the denominator.

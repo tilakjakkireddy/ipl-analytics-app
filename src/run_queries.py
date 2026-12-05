@@ -22,6 +22,8 @@ from src.reporting import markdown_table
 # Facts from Phase 1 that the database must reproduce.
 EXPECTED_MATCHES = 1_243
 EXPECTED_DELIVERIES = 295_732
+EXPECTED_NO_RESULTS = 9
+EXPECTED_TIE_SO = 16
 MAX_PREVIEW_ROWS = 10
 
 QUERY_MARKER = re.compile(r"^--\s*@query\s+(\S+)")
@@ -96,6 +98,21 @@ def sanity_checks(
     """Compare query output with known IPL facts."""
     matches_count = connection.execute("SELECT COUNT(*) FROM matches").fetchone()[0]
     deliveries_count = connection.execute("SELECT COUNT(*) FROM deliveries").fetchone()[0]
+    no_results = connection.execute(
+        "SELECT COUNT(*) FROM matches WHERE result_type = 'no_result'"
+    ).fetchone()[0]
+    tie_so = connection.execute(
+        "SELECT COUNT(*) FROM matches WHERE result_type = 'tie_so'"
+    ).fetchone()[0]
+    tie_so_without_winner = connection.execute(
+        "SELECT COUNT(*) FROM matches WHERE result_type = 'tie_so' AND winner = 'none'"
+    ).fetchone()[0]
+    invalid_result_types = connection.execute(
+        """
+        SELECT COUNT(*) FROM matches
+        WHERE result_type NOT IN ('normal', 'tie_so', 'no_result')
+        """
+    ).fetchone()[0]
 
     checks: list[dict[str, object]] = []
 
@@ -112,9 +129,20 @@ def sanity_checks(
     add("Queries executed", len(load_queries()), len(results))
     add("Matches table rows", EXPECTED_MATCHES, matches_count)
     add("Deliveries table rows", EXPECTED_DELIVERIES, deliveries_count)
+    add("No-result matches", EXPECTED_NO_RESULTS, no_results)
+    add("Super-over matches", EXPECTED_TIE_SO, tie_so)
+    add("Super-over matches with a winner", 0, tie_so_without_winner)
+    add("Invalid result types", 0, invalid_result_types)
 
     season_matches = int(results["matches_per_season"]["matches"].sum())
     add("Season match counts sum to table total", matches_count, season_matches)
+
+    decided_appearances = int(results["overall_team_win_pct"]["decided_matches"].sum())
+    add(
+        "Decided team appearances exclude no-results",
+        2 * (EXPECTED_MATCHES - EXPECTED_NO_RESULTS),
+        decided_appearances,
+    )
 
     top_scorers = results["top_run_scorers"]
     kohli_rows = top_scorers[top_scorers["batter"].str.contains("Kohli", na=False)]

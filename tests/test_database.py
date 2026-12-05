@@ -19,10 +19,26 @@ def test_season_year_and_result_parsing() -> None:
     assert _season_year("2017") == 2017
 
     win = _result_fields({"winner": ["Team A"], "winner_runs": ["5"]})
-    assert win == {"result": "won by 5 runs", "result_type": "runs", "result_margin": 5}
+    assert win == {
+        "winner": "Team A",
+        "result": "won by 5 runs",
+        "result_type": "normal",
+        "result_margin": 5,
+        "margin_type": "runs",
+    }
 
-    tie = _result_fields({"outcome": ["tie"]})
-    assert tie == {"result": "tie", "result_type": "tie", "result_margin": None}
+    super_over = _result_fields({"outcome": ["tie"], "eliminator": ["Team B"]})
+    assert super_over == {
+        "winner": "Team B",
+        "result": "won in super over",
+        "result_type": "tie_so",
+        "result_margin": None,
+        "margin_type": "super_over",
+    }
+
+    no_result = _result_fields({"outcome": ["no result"]})
+    assert no_result["winner"] == "none"
+    assert no_result["result_type"] == "no_result"
 
 
 def test_prepare_deliveries_adds_analysis_flags(sample_raw_df: pd.DataFrame) -> None:
@@ -112,6 +128,25 @@ def test_match_ids_are_unique() -> None:
         connection.close()
 
     assert total == distinct
+
+
+@pytest.mark.skipif(not DB_PATH.exists(), reason="Analytics database has not been built")
+def test_match_outcome_types() -> None:
+    connection = sqlite3.connect(DB_PATH)
+    try:
+        counts = dict(
+            connection.execute(
+                "SELECT result_type, COUNT(*) FROM matches GROUP BY result_type"
+            ).fetchall()
+        )
+        tie_so_without_winner = connection.execute(
+            "SELECT COUNT(*) FROM matches WHERE result_type = 'tie_so' AND winner = 'none'"
+        ).fetchone()[0]
+    finally:
+        connection.close()
+
+    assert counts == {"normal": 1_218, "tie_so": 16, "no_result": 9}
+    assert tie_so_without_winner == 0
 
 
 @pytest.mark.skipif(not DB_PATH.exists(), reason="Analytics database has not been built")

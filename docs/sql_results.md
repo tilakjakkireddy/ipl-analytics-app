@@ -9,13 +9,18 @@
 | Queries executed | 25 | 25 | PASS |
 | Matches table rows | 1243 | 1243 | PASS |
 | Deliveries table rows | 295732 | 295732 | PASS |
+| No-result matches | 9 | 9 | PASS |
+| Super-over matches | 16 | 16 | PASS |
+| Super-over matches with a winner | 0 | 0 | PASS |
+| Invalid result types | 0 | 0 | PASS |
 | Season match counts sum to table total | 1243 | 1243 | PASS |
+| Decided team appearances exclude no-results | 2468 | 2468 | PASS |
 | Virat Kohli is a top-15 run scorer | True | True | PASS |
 | Virat Kohli has at least 9,000 runs | True | True | PASS |
 | Top wicket taker has 150+ wickets | True | True | PASS |
 | Every query returned rows | True | True | PASS |
 
-**8 passed, 0 failed.**
+**13 passed, 0 failed.**
 
 ## 1. Matches played per season
 
@@ -44,18 +49,18 @@
 
 **Business question:** Which franchises had the best win rate in each season?
 
-| season_year | season_rank | team | matches | wins | win_pct |
-| --- | --- | --- | --- | --- | --- |
-| 2008 | 1 | Rajasthan Royals | 16 | 13 | 81.25 |
-| 2008 | 2 | Punjab Kings | 15 | 10 | 66.67 |
-| 2008 | 3 | Chennai Super Kings | 16 | 9 | 56.25 |
-| 2009 | 1 | Delhi Capitals | 15 | 10 | 66.67 |
-| 2009 | 2 | Chennai Super Kings | 14 | 8 | 57.14 |
-| 2009 | 3 | Deccan Chargers | 16 | 9 | 56.25 |
-| 2009 | 3 | Royal Challengers Bengaluru | 16 | 9 | 56.25 |
-| 2010 | 1 | Mumbai Indians | 16 | 11 | 68.75 |
-| 2010 | 2 | Chennai Super Kings | 16 | 9 | 56.25 |
-| 2010 | 3 | Deccan Chargers | 16 | 8 | 50.0 |
+| season_year | season_rank | team | scheduled_matches | decided_matches | wins | win_pct |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2008 | 1 | Rajasthan Royals | 16 | 16 | 13 | 81.25 |
+| 2008 | 2 | Punjab Kings | 15 | 15 | 10 | 66.67 |
+| 2008 | 3 | Chennai Super Kings | 16 | 16 | 9 | 56.25 |
+| 2009 | 1 | Delhi Capitals | 15 | 15 | 10 | 66.67 |
+| 2009 | 2 | Chennai Super Kings | 14 | 14 | 8 | 57.14 |
+| 2009 | 3 | Deccan Chargers | 16 | 16 | 9 | 56.25 |
+| 2009 | 3 | Royal Challengers Bengaluru | 16 | 16 | 9 | 56.25 |
+| 2010 | 1 | Mumbai Indians | 16 | 16 | 11 | 68.75 |
+| 2010 | 2 | Chennai Super Kings | 16 | 16 | 9 | 56.25 |
+| 2010 | 3 | Deccan Chargers | 16 | 16 | 8 | 50.0 |
 
 *Showing 10 of 58 rows.*
 
@@ -65,18 +70,18 @@
 
 **Business question:** Which franchise has the best all-time win rate?
 
-| team | matches | wins | ties_or_no_result | losses | win_pct |
-| --- | --- | --- | --- | --- | --- |
-| Gujarat Titans | 77 | 47 | 0 | 30 | 61.04 |
-| Chennai Super Kings | 266 | 148 | 2 | 116 | 55.64 |
-| Mumbai Indians | 291 | 155 | 4 | 132 | 53.26 |
-| Kolkata Knight Riders | 278 | 140 | 7 | 131 | 50.36 |
-| Royal Challengers Bengaluru | 286 | 143 | 6 | 137 | 50.0 |
-| Rising Pune Supergiant | 30 | 15 | 0 | 15 | 50.0 |
-| Rajasthan Royals | 251 | 123 | 6 | 122 | 49.0 |
-| Sunrisers Hyderabad | 211 | 102 | 5 | 104 | 48.34 |
-| Lucknow Super Giants | 72 | 34 | 2 | 36 | 47.22 |
-| Punjab Kings | 278 | 126 | 7 | 145 | 45.32 |
+| team | scheduled_matches | decided_matches | wins | losses | no_results | win_pct |
+| --- | --- | --- | --- | --- | --- | --- |
+| Gujarat Titans | 77 | 77 | 47 | 30 | 0 | 61.04 |
+| Chennai Super Kings | 266 | 265 | 148 | 117 | 1 | 55.85 |
+| Mumbai Indians | 291 | 291 | 157 | 134 | 0 | 53.95 |
+| Kolkata Knight Riders | 278 | 276 | 142 | 134 | 2 | 51.45 |
+| Royal Challengers Bengaluru | 286 | 283 | 145 | 138 | 3 | 51.24 |
+| Rajasthan Royals | 251 | 249 | 125 | 124 | 2 | 50.2 |
+| Rising Pune Supergiant | 30 | 30 | 15 | 15 | 0 | 50.0 |
+| Sunrisers Hyderabad | 211 | 210 | 103 | 107 | 1 | 49.05 |
+| Lucknow Super Giants | 72 | 71 | 34 | 37 | 1 | 47.89 |
+| Punjab Kings | 278 | 275 | 129 | 146 | 3 | 46.91 |
 
 *Showing 10 of 15 rows.*
 
@@ -88,8 +93,8 @@
 
 | toss_decision | matches | toss_winner_wins | toss_winner_win_pct |
 | --- | --- | --- | --- |
-| field | 810 | 443 | 54.69 |
-| bat | 408 | 185 | 45.34 |
+| field | 820 | 446 | 54.39 |
+| bat | 414 | 188 | 45.41 |
 
 *2 rows.*
 
@@ -103,10 +108,10 @@
 | --- | --- | --- | --- | --- | --- |
 | 2008 | field | 32 | 19 | 59.38 | 1 |
 | 2008 | bat | 26 | 9 | 34.62 | 2 |
-| 2009 | field | 21 | 14 | 66.67 | 1 |
+| 2009 | field | 22 | 14 | 63.64 | 1 |
 | 2009 | bat | 35 | 19 | 54.29 | 2 |
 | 2010 | bat | 39 | 21 | 53.85 | 1 |
-| 2010 | field | 20 | 10 | 50.0 | 2 |
+| 2010 | field | 21 | 10 | 47.62 | 2 |
 | 2011 | field | 48 | 27 | 56.25 | 1 |
 | 2011 | bat | 24 | 11 | 45.83 | 2 |
 | 2012 | field | 37 | 18 | 48.65 | 1 |
@@ -380,18 +385,18 @@
 
 | venue | chases | chase_wins | chase_win_pct |
 | --- | --- | --- | --- |
+| Saurashtra Cricket Association Stadium | 10 | 7 | 70.0 |
 | SuperSport Park | 12 | 8 | 66.67 |
 | Sawai Mansingh Stadium | 68 | 44 | 64.71 |
 | Sharjah Cricket Stadium | 28 | 18 | 64.29 |
-| Sheikh Zayed Stadium | 35 | 21 | 60.0 |
-| Ekana Cricket Stadium | 27 | 16 | 59.26 |
+| Ekana Cricket Stadium | 28 | 16 | 57.14 |
 | Eden Gardens | 105 | 60 | 57.14 |
-| M Chinnaswamy Stadium | 100 | 56 | 56.0 |
+| Sheikh Zayed Stadium | 37 | 21 | 56.76 |
+| M Chinnaswamy Stadium | 101 | 57 | 56.44 |
 | Punjab Cricket Association IS Bindra Stadium | 61 | 34 | 55.74 |
-| Wankhede Stadium | 131 | 72 | 54.96 |
-| Rajiv Gandhi International Stadium | 88 | 48 | 54.55 |
+| Rajiv Gandhi International Stadium | 89 | 49 | 55.06 |
 
-*Showing 10 of 21 rows.*
+*Showing 10 of 22 rows.*
 
 ## 20. Highest team innings totals
 
@@ -426,12 +431,12 @@
 | Delhi Capitals | Mumbai Indians | 38 | 17 | 21 | 44.74 |
 | Punjab Kings | Royal Challengers Bengaluru | 38 | 18 | 20 | 47.37 |
 | Kolkata Knight Riders | Mumbai Indians | 37 | 12 | 25 | 32.43 |
+| Delhi Capitals | Kolkata Knight Riders | 36 | 16 | 20 | 44.44 |
+| Delhi Capitals | Punjab Kings | 36 | 18 | 18 | 50.0 |
 | Kolkata Knight Riders | Royal Challengers Bengaluru | 36 | 20 | 16 | 55.56 |
+| Mumbai Indians | Punjab Kings | 36 | 18 | 18 | 50.0 |
+| Mumbai Indians | Royal Challengers Bengaluru | 36 | 19 | 17 | 52.78 |
 | Chennai Super Kings | Royal Challengers Bengaluru | 35 | 21 | 14 | 60.0 |
-| Delhi Capitals | Kolkata Knight Riders | 35 | 15 | 20 | 42.86 |
-| Delhi Capitals | Punjab Kings | 35 | 17 | 18 | 48.57 |
-| Mumbai Indians | Punjab Kings | 35 | 18 | 17 | 51.43 |
-| Mumbai Indians | Royal Challengers Bengaluru | 35 | 19 | 16 | 54.29 |
 
 *Showing 10 of 20 rows.*
 
@@ -443,8 +448,8 @@
 
 | team_a | team_b | matches | team_a_wins | team_b_wins |
 | --- | --- | --- | --- | --- |
+| Kolkata Knight Riders | Sunrisers Hyderabad | 15 | 11 | 4 |
 | Delhi Capitals | Mumbai Indians | 14 | 5 | 9 |
-| Kolkata Knight Riders | Sunrisers Hyderabad | 14 | 10 | 4 |
 | Punjab Kings | Royal Challengers Bengaluru | 14 | 6 | 8 |
 | Rajasthan Royals | Royal Challengers Bengaluru | 14 | 5 | 9 |
 | Chennai Super Kings | Mumbai Indians | 13 | 9 | 4 |
@@ -478,8 +483,8 @@
 | opponent | matches | srh_wins | srh_losses | srh_win_pct |
 | --- | --- | --- | --- | --- |
 | Punjab Kings | 11 | 10 | 1 | 90.91 |
+| Royal Challengers Bengaluru | 10 | 7 | 3 | 70.0 |
 | Mumbai Indians | 10 | 5 | 5 | 50.0 |
-| Royal Challengers Bengaluru | 9 | 6 | 3 | 66.67 |
 | Kolkata Knight Riders | 8 | 3 | 5 | 37.5 |
 | Rajasthan Royals | 7 | 6 | 1 | 85.71 |
 | Delhi Capitals | 7 | 4 | 3 | 57.14 |

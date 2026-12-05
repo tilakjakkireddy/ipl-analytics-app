@@ -57,6 +57,7 @@ def build_matches(matches: pd.DataFrame, teams: pd.DataFrame, venues: pd.DataFra
             "winner_id": matches["winner"].map(team_ids).fillna(0).astype("int8"),
             "result_type": matches["result_type"],
             "result_margin": matches["result_margin"].astype("Int16"),
+            "margin_type": matches["margin_type"],
             "method": matches["method"],
         }
     )

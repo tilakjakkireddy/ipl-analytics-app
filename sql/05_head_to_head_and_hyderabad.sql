@@ -15,7 +15,7 @@ WITH pairs AS (
         CASE WHEN team1 < team2 THEN team1 ELSE team2 END AS team_a,
         CASE WHEN team1 < team2 THEN team2 ELSE team1 END AS team_b
     FROM matches
-    WHERE winner <> 'none'
+    WHERE result_type <> 'no_result'
 )
 SELECT
     team_a,
@@ -43,7 +43,7 @@ WITH recent AS (
         CASE WHEN team1 < team2 THEN team1 ELSE team2 END AS team_a,
         CASE WHEN team1 < team2 THEN team2 ELSE team1 END AS team_b
     FROM matches
-    WHERE winner <> 'none'
+    WHERE result_type <> 'no_result'
       AND season_year >= 2021
 )
 SELECT
@@ -100,7 +100,7 @@ WITH home_matches AS (
     FROM matches
     WHERE venue = 'Rajiv Gandhi International Stadium'
       AND (team1 = 'Sunrisers Hyderabad' OR team2 = 'Sunrisers Hyderabad')
-      AND winner <> 'none'
+      AND result_type <> 'no_result'
 )
 SELECT
     opponent,

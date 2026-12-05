@@ -31,8 +31,9 @@ team_results AS (
     SELECT
         tm.season_year,
         tm.team,
-        COUNT(*)                                              AS matches,
-        SUM(CASE WHEN m.winner = tm.team THEN 1 ELSE 0 END)   AS wins
+        COUNT(*) AS scheduled_matches,
+        SUM(CASE WHEN m.result_type <> 'no_result' THEN 1 ELSE 0 END) AS decided_matches,
+        SUM(CASE WHEN m.winner = tm.team THEN 1 ELSE 0 END)           AS wins
     FROM team_matches tm
     JOIN matches m ON m.match_id = tm.match_id
     GROUP BY tm.season_year, tm.team
@@ -41,16 +42,17 @@ ranked AS (
     SELECT
         season_year,
         team,
-        matches,
+        scheduled_matches,
+        decided_matches,
         wins,
-        ROUND(100.0 * wins / matches, 2) AS win_pct,
+        ROUND(100.0 * wins / NULLIF(decided_matches, 0), 2) AS win_pct,
         RANK() OVER (
             PARTITION BY season_year
-            ORDER BY 1.0 * wins / matches DESC
+            ORDER BY 1.0 * wins / NULLIF(decided_matches, 0) DESC
         ) AS season_rank
     FROM team_results
 )
-SELECT season_year, season_rank, team, matches, wins, win_pct
+SELECT season_year, season_rank, team, scheduled_matches, decided_matches, wins, win_pct
 FROM ranked
 WHERE season_rank <= 3
 ORDER BY season_year, season_rank;
@@ -68,20 +70,22 @@ WITH team_matches AS (
 summary AS (
     SELECT
         tm.team,
-        COUNT(*)                                             AS matches,
-        SUM(CASE WHEN m.winner = tm.team THEN 1 ELSE 0 END)  AS wins,
-        SUM(CASE WHEN m.winner = 'none' THEN 1 ELSE 0 END)   AS ties_or_no_result
+        COUNT(*) AS scheduled_matches,
+        SUM(CASE WHEN m.result_type <> 'no_result' THEN 1 ELSE 0 END) AS decided_matches,
+        SUM(CASE WHEN m.winner = tm.team THEN 1 ELSE 0 END)           AS wins,
+        SUM(CASE WHEN m.result_type = 'no_result' THEN 1 ELSE 0 END)  AS no_results
     FROM team_matches tm
     JOIN matches m ON m.match_id = tm.match_id
     GROUP BY tm.team
 )
 SELECT
     team,
-    matches,
+    scheduled_matches,
+    decided_matches,
     wins,
-    ties_or_no_result,
-    matches - wins - ties_or_no_result                    AS losses,
-    ROUND(100.0 * wins / matches, 2)                      AS win_pct
+    decided_matches - wins                               AS losses,
+    no_results,
+    ROUND(100.0 * wins / NULLIF(decided_matches, 0), 2)  AS win_pct
 FROM summary
 ORDER BY win_pct DESC, wins DESC;
 
@@ -93,7 +97,7 @@ ORDER BY win_pct DESC, wins DESC;
 WITH decided AS (
     SELECT match_id, toss_winner, toss_decision, winner
     FROM matches
-    WHERE winner <> 'none'
+    WHERE result_type <> 'no_result'
 )
 SELECT
     toss_decision,
@@ -117,7 +121,7 @@ WITH decisions AS (
         COUNT(*)                                             AS matches,
         SUM(CASE WHEN winner = toss_winner THEN 1 ELSE 0 END) AS toss_winner_wins
     FROM matches
-    WHERE winner <> 'none'
+    WHERE result_type <> 'no_result'
     GROUP BY season_year, toss_decision
 )
 SELECT

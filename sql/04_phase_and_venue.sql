@@ -108,7 +108,7 @@ WITH chases AS (
     FROM deliveries d
     JOIN matches m ON m.match_id = d.match_id
     WHERE d.innings = 2
-      AND m.winner <> 'none'
+      AND m.result_type <> 'no_result'
     GROUP BY d.match_id, m.venue, d.batting_team, m.winner
 )
 SELECT

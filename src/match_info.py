@@ -58,32 +58,68 @@ def _canonical_venue(name: str | None) -> str:
 
 
 def _result_fields(values: dict[str, list[str]]) -> dict[str, object]:
-    """Build the result text, type, and margin from the info keys."""
+    """Build the winner, result text, result type, and margin.
+
+    Cricsheet leaves `winner` blank for tied matches and records the
+    super-over winner in `eliminator`. No-result matches have neither field.
+    """
     winner = _first(values, "winner")
+    eliminator = _first(values, "eliminator")
     runs = _first(values, "winner_runs")
     wickets = _first(values, "winner_wickets")
     outcome = _first(values, "outcome")
 
+    if eliminator:
+        return {
+            "winner": _canonical_team(eliminator),
+            "result": "won in super over",
+            "result_type": "tie_so",
+            "result_margin": None,
+            "margin_type": "super_over",
+        }
+
     if winner:
         if runs:
             return {
+                "winner": _canonical_team(winner),
                 "result": f"won by {runs} runs",
-                "result_type": "runs",
+                "result_type": "normal",
                 "result_margin": int(runs),
+                "margin_type": "runs",
             }
         if wickets:
             return {
+                "winner": _canonical_team(winner),
                 "result": f"won by {wickets} wickets",
-                "result_type": "wickets",
+                "result_type": "normal",
                 "result_margin": int(wickets),
+                "margin_type": "wickets",
             }
-        return {"result": "won", "result_type": "unknown", "result_margin": None}
+        return {
+            "winner": _canonical_team(winner),
+            "result": "won",
+            "result_type": "normal",
+            "result_margin": None,
+            "margin_type": "none",
+        }
 
-    # Ties and no-results have no winner in the info file.
+    # A tie without an eliminator is still a super-over match, but the winner
+    # is unknown. Every tied IPL match in the current archive has an eliminator.
+    if outcome == "tie":
+        return {
+            "winner": NONE,
+            "result": "tie (super-over winner not recorded)",
+            "result_type": "tie_so",
+            "result_margin": None,
+            "margin_type": "super_over",
+        }
+
     return {
+        "winner": NONE,
         "result": outcome or "unknown",
-        "result_type": outcome or "unknown",
+        "result_type": "no_result",
         "result_margin": None,
+        "margin_type": "none",
     }
 
 
@@ -110,7 +146,6 @@ def _match_row(path: Path) -> dict[str, object]:
         "team2": _canonical_team(teams[1]),
         "toss_winner": _canonical_team(_first(values, "toss_winner")),
         "toss_decision": _first(values, "toss_decision", NONE) or NONE,
-        "winner": _canonical_team(_first(values, "winner")),
         "method": _first(values, "method", NONE) or NONE,
         "player_of_match": _first(values, "player_of_match", NONE) or NONE,
         "match_number": int(_first(values, "match_number")) if _first(values, "match_number") else None,
