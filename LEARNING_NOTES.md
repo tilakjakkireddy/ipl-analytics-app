@@ -91,3 +91,105 @@ structural nulls, so I fill them with 0, `False`, or `"none"` depending on the
 column. I check that required identifiers and dates have no nulls, and I do not
 drop rows just because optional event columns are blank. Finally, I validate
 that the cleaned file has zero null cells and no duplicate delivery keys.
+
+## Phase 2 - Database and SQL analysis
+
+### What was built
+
+- **Cleaning audit:** checked every null fill and franchise mapping. Blank
+  extras genuinely mean zero, blank wicket/fielder fields mean the event did
+  not happen, and Deccan Chargers, Sunrisers Hyderabad, Pune Warriors, and
+  Rising Pune Supergiant are correctly kept separate. The audit is now
+  section 10 of `docs/cleaning_report.md`.
+- **Venue aliases:** match-info files use 23 extra ground spellings, so they
+  were added to `src/cleaning_rules.py`. `OUTsurance Oval` was renamed to its
+  current name, `Mangaung Oval`.
+- `src/match_info.py`: parses the 1,243 `*_info.csv` files into a match table
+  with season, date, venue, city, teams, toss, winner, result, and method.
+- `src/build_database.py`: builds `data/ipl.db` with five tables
+  (`matches`, `deliveries`, `teams`, `venues`, `players`), primary keys,
+  a foreign key from deliveries to matches, and indexes on the columns used by
+  the analyses. It also writes `docs/database_schema.md`.
+- `sql/`: 25 business-question queries in five files, from simple leaderboards
+  to phase analysis and head-to-head records. The queries use 21 CTEs and 8
+  window-function queries.
+- `src/run_queries.py`: runs every query, writes `docs/sql_results.md` with the
+  first 10 rows of each result, and checks known facts such as 1,243 matches
+  and Virat Kohli's place among the top run scorers.
+- `src/build_app_data.py`: creates `data/app/ipl_app.db`, a compact database
+  with integer IDs and only dashboard columns. It is 21.2 MB, under the 50 MB
+  deployment budget, and is tracked by git while the full database stays
+  ignored.
+- `tests/test_database.py`: 8 new tests for result parsing, delivery flags,
+  team and player aggregates, row counts, foreign keys, duplicate match IDs,
+  canonical names, and the compact app dataset.
+
+### Why it was built this way
+
+- The ball-by-ball CSV has no toss, winner, or city, so match facts come from
+  the Cricsheet info files instead of being guessed.
+- SQLite is a real SQL engine that needs no server, which makes it easy to run
+  and easy to deploy. The SQL files are plain `.sql`, so the same queries can
+  be reused in any database later.
+- The full database is optimized for analysis (readable names), while the app
+  database is optimized for size (integer IDs and small dtypes). Keeping them
+  separate avoids slowing down analysis to save a few megabytes.
+- A generated database should never be the source of truth, so `data/ipl.db` is
+  git-ignored and can be rebuilt from the clean CSV and match-info files.
+- Sanity checks turn "the query ran" into "the query ran and the numbers make
+  sense", which is important for a portfolio project.
+
+### Key concepts
+
+- Relational schema design: primary keys, foreign keys, lookup tables, and
+  indexes.
+- SQLite specifics: foreign keys are off by default (`PRAGMA foreign_keys=ON`),
+  and `INTEGER PRIMARY KEY` is an alias for the rowid.
+- SQL aggregation with `CASE WHEN`, `HAVING`, and conditional sums.
+- Common table expressions (CTEs) for readable multi-step queries.
+- Window functions: `RANK()`, `ROW_NUMBER()`, `SUM() OVER`, and moving averages.
+- Sports metric definitions:
+  - Strike rate = runs / balls faced x 100 (wides excluded).
+  - Economy = runs conceded / legal balls x 6 (byes and leg-byes excluded).
+  - Dot-ball % = legal balls with zero bowler runs / legal balls.
+  - Boundary % = boundary runs / total runs, or boundaries / balls faced.
+  - Phase split = powerplay (overs 1-6), middle (7-15), death (16-20).
+- Deployment data budgeting: GitHub's 100 MB file limit, Streamlit Cloud's
+  memory limit, integer downcasting, lookup normalization, and `VACUUM`.
+
+### Dataset result
+
+- 1,243 matches, 295,732 deliveries, 15 teams, 36 venues, 807 players.
+- Full analytics database: 45.6 MB (git-ignored).
+- Compact app database: 21.2 MB (tracked by git).
+- 25 SQL queries, 21 CTEs, 8 window-function queries.
+- All 8 SQL sanity checks pass.
+- 16 pytest tests passing.
+
+### Interview questions
+
+**1. Why use a separate match table instead of putting toss and winner
+columns on every delivery row?**
+
+Toss, winner, venue, and date are properties of a match, not of a ball. Storing
+them once in `matches` avoids repeating the same values on hundreds of delivery
+rows, prevents update anomalies, and keeps the database normalized. The
+`deliveries` table then stores only ball-level facts and joins to `matches` on
+`match_id`. This is the same one-to-many pattern as customers and orders.
+
+**2. What is the difference between `RANK()` and `ROW_NUMBER()`?**
+
+Both assign a position inside a window. `ROW_NUMBER()` always gives a unique
+number (1, 2, 3...) even when values tie. `RANK()` gives tied rows the same
+rank and then skips numbers (1, 1, 3), which is correct when I want "top three
+teams" and ties should share a place. I used `RANK()` for season leaderboards
+and `ROW_NUMBER()` to pick exactly one best bowling spell per innings.
+
+**3. Why is the app database smaller than the analytics database?**
+
+The analytics database keeps readable text labels and every analysis column so
+queries are easy to write and audit. The app database is built for deployment:
+it replaces names with small integer IDs, keeps only dashboard columns, uses
+1- and 2-byte integers, and runs `VACUUM`. That cut the file from 45.6 MB to
+21.2 MB without losing any matches or deliveries. The trade-off is that app
+queries must join lookup tables to show names.

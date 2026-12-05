@@ -62,6 +62,30 @@ City suffixes are removed and renamed grounds are merged.
 | Dr. Y.S. Rajasekhara Reddy ACA-VDCA Cricket Stadium, Visakhapatnam | ACA-VDCA Cricket Stadium | 963 |
 | Vidarbha Cricket Association Stadium, Jamtha | Vidarbha Cricket Association Stadium | 742 |
 | Shaheed Veer Narayan Singh International Stadium, Raipur | Shaheed Veer Narayan Singh International Stadium | 500 |
+| OUTsurance Oval | Mangaung Oval | 500 |
+| Feroz Shah Kotla, Delhi | Arun Jaitley Stadium | 0 |
+| Sheikh Zayed Stadium, Abu Dhabi | Sheikh Zayed Stadium | 0 |
+| M Chinnaswamy Stadium, Bangalore | M Chinnaswamy Stadium | 0 |
+| Punjab Cricket Association Stadium, Mohali, Chandigarh | Punjab Cricket Association IS Bindra Stadium | 0 |
+| Andhra Cricket Association-Visakhapatnam District Cricket Association Stadium, Visakhapatnam | ACA-VDCA Cricket Stadium | 0 |
+| Kingsmead, Durban | Kingsmead | 0 |
+| Dr DY Patil Sports Academy, Navi Mumbai | Dr DY Patil Sports Academy | 0 |
+| SuperSport Park, Centurion | SuperSport Park | 0 |
+| Saurashtra Cricket Association Stadium, Rajkot | Saurashtra Cricket Association Stadium | 0 |
+| Subrata Roy Sahara Stadium, Pune | Maharashtra Cricket Association Stadium | 0 |
+| Holkar Cricket Stadium, Indore | Holkar Cricket Stadium | 0 |
+| Sardar Patel Stadium, Motera, Ahmedabad | Narendra Modi Stadium | 0 |
+| Newlands, Cape Town | Newlands | 0 |
+| St George's Park, Port Elizabeth | St George's Park | 0 |
+| Wanderers Stadium, Johannesburg | New Wanderers Stadium | 0 |
+| Barabati Stadium, Cuttack | Barabati Stadium | 0 |
+| JSCA International Stadium Complex, Ranchi | JSCA International Stadium Complex | 0 |
+| Green Park, Kanpur | Green Park | 0 |
+| Nehru Stadium, Kochi | Nehru Stadium | 0 |
+| Buffalo Park, East London | Buffalo Park | 0 |
+| Diamond Oval, Kimberley | De Beers Diamond Oval | 0 |
+| Vidarbha Cricket Association Stadium, Jamtha, Nagpur | Vidarbha Cricket Association Stadium | 0 |
+| Mangaung Oval, Bloemfontein | Mangaung Oval | 0 |
 
 ## 4. Missing values
 
@@ -150,3 +174,12 @@ Nulls in the raw data are structural: a blank extras column means zero, and blan
 - `is_wicket` excludes `retired hurt`, which is not credited as a wicket.
 - `is_super_over` marks innings 3-6.
 - Raw and clean data files are git-ignored and can be regenerated with `python -m src.download_data` and `python -m src.clean_data`.
+
+## 10. Phase 2 audit
+
+- **Extras nulls:** a blank wides/no-balls/byes/leg-byes/penalty cell means zero. Filling with 0 cannot distort run totals because `extras` already equals the sum of those components on every raw row.
+- **Wicket nulls:** blank `wicket_type` and `player_dismissed` mean no wicket happened, so `none` is a lossless label. Always count wickets with `is_wicket` rather than `player_dismissed != 'none'`, because `retired hurt` names a player but is not a wicket.
+- **Fielder nulls:** blank fielder columns mean no fielder was involved. Filling with `none` is safe for grouping and filtering.
+- **Unused dismissal columns:** `other_wicket_type` and `other_player_dismissed` are empty in every raw row. They are filled with `none` for consistency but are not loaded into SQLite.
+- **Team audit:** Deccan Chargers and Sunrisers Hyderabad are separate franchises and are **not** merged. Pune Warriors and Rising Pune Supergiant are also kept separate. The only merges are the intentional renames Delhi Daredevils -> Delhi Capitals, Kings XI Punjab -> Punjab Kings, Royal Challengers Bangalore -> Royal Challengers Bengaluru, and Rising Pune Supergiants -> Rising Pune Supergiant.
+- **Venue audit:** match-info files use 23 extra ground spellings that the ball-by-ball file does not. They were added to `VENUE_NAME_MAP` so the `matches` and `deliveries` tables share one venue key. `OUTsurance Oval` was renamed to its current name, `Mangaung Oval`.

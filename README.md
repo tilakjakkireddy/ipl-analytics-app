@@ -7,6 +7,7 @@ app: ball-by-ball data -> clean dataset -> SQL analysis -> interactive dashboard
 ## Status
 
 Phase 1: setup, data download, exploration, and cleaning.
+Phase 2: SQLite database, 25 SQL analyses, and a compact app dataset.
 
 ## Setup (Windows PowerShell)
 
@@ -38,6 +39,16 @@ python -m src.explore_data
 # and generate docs/cleaning_report.md
 python -m src.clean_data
 
+# Build the SQLite analytics database (data/ipl.db)
+# and generate docs/database_schema.md
+python -m src.build_database
+
+# Run all 25 SQL queries and write docs/sql_results.md
+python -m src.run_queries
+
+# Build the compact, git-tracked app dataset (data/app/ipl_app.db)
+python -m src.build_app_data
+
 # Run the tests
 python -m pytest
 ```
@@ -49,14 +60,16 @@ Place the zip in `data/raw/` and re-run the script, or extract the CSVs into
 ## Project structure
 
 ```
-src/        reusable Python code (download, load, clean, explore)
+src/        reusable Python code (download, load, clean, explore, database)
 app/        Streamlit dashboard (later phase)
-sql/        SQL schema and analysis queries
+sql/        SQL analysis queries (25 queries in 5 files)
 notebooks/  exploratory notebooks
 tests/      pytest tests
-docs/       data exploration and cleaning reports
+docs/       exploration, cleaning, schema, and SQL result reports
 data/raw/   downloaded raw data (git-ignored)
 data/clean/ cleaned datasets (git-ignored)
+data/ipl.db full analytics database (git-ignored)
+data/app/   compact app database (tracked by git)
 ```
 
 ## Data source
@@ -69,4 +82,7 @@ re-download it with `python -m src.download_data`.
 
 - `docs/data_exploration.md` - raw data profile and quality findings
 - `docs/cleaning_report.md` - before/after cleaning summary
+- `docs/database_schema.md` - SQLite tables, keys, indexes, and validation
+- `docs/sql_results.md` - 25 SQL analyses with result previews
+- `docs/app_data.md` - compact deployment dataset and size budget
 - `LEARNING_NOTES.md` - phase-by-phase learning log

@@ -34,12 +34,21 @@ MATCHES_DIR = RAW_DIR / "matches"
 ARCHIVE_PATH = RAW_DIR / "ipl_male_csv2.zip"
 CLEAN_DATA_PATH = CLEAN_DIR / "ipl_ball_by_ball.csv"
 
+# SQLite database and the compact app dataset built in Phase 2.
+DB_PATH = _resolve_path("IPL_DB_PATH", DATA_DIR / "ipl.db")
+APP_DATA_DIR = _resolve_path("APP_DATA_DIR", DATA_DIR / "app")
+APP_DATA_PATH = APP_DATA_DIR / "ipl_app.db"
+
+SQL_DIR = PROJECT_ROOT / "sql"
+
 DOCS_DIR = PROJECT_ROOT / "docs"
 EXPLORATION_DOC = DOCS_DIR / "data_exploration.md"
 CLEANING_DOC = DOCS_DIR / "cleaning_report.md"
+DATABASE_SCHEMA_DOC = DOCS_DIR / "database_schema.md"
+SQL_RESULTS_DOC = DOCS_DIR / "sql_results.md"
 
 
 def ensure_directories() -> None:
     """Create the folders the pipeline writes to."""
-    for path in (RAW_DIR, CLEAN_DIR, MATCHES_DIR, DOCS_DIR):
+    for path in (RAW_DIR, CLEAN_DIR, MATCHES_DIR, DOCS_DIR, APP_DATA_DIR):
         path.mkdir(parents=True, exist_ok=True)

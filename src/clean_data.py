@@ -424,6 +424,31 @@ def write_cleaning_report(raw: pd.DataFrame, clean: pd.DataFrame) -> None:
         "- Raw and clean data files are git-ignored and can be regenerated with "
         "`python -m src.download_data` and `python -m src.clean_data`.",
         "",
+        "## 10. Phase 2 audit",
+        "",
+        "- **Extras nulls:** a blank wides/no-balls/byes/leg-byes/penalty cell "
+        "means zero. Filling with 0 cannot distort run totals because `extras` "
+        "already equals the sum of those components on every raw row.",
+        "- **Wicket nulls:** blank `wicket_type` and `player_dismissed` mean no "
+        "wicket happened, so `none` is a lossless label. Always count wickets "
+        "with `is_wicket` rather than `player_dismissed != 'none'`, because "
+        "`retired hurt` names a player but is not a wicket.",
+        "- **Fielder nulls:** blank fielder columns mean no fielder was "
+        "involved. Filling with `none` is safe for grouping and filtering.",
+        "- **Unused dismissal columns:** `other_wicket_type` and "
+        "`other_player_dismissed` are empty in every raw row. They are filled "
+        "with `none` for consistency but are not loaded into SQLite.",
+        "- **Team audit:** Deccan Chargers and Sunrisers Hyderabad are separate "
+        "franchises and are **not** merged. Pune Warriors and Rising Pune "
+        "Supergiant are also kept separate. The only merges are the intentional "
+        "renames Delhi Daredevils -> Delhi Capitals, Kings XI Punjab -> Punjab "
+        "Kings, Royal Challengers Bangalore -> Royal Challengers Bengaluru, and "
+        "Rising Pune Supergiants -> Rising Pune Supergiant.",
+        "- **Venue audit:** match-info files use 23 extra ground spellings that "
+        "the ball-by-ball file does not. They were added to `VENUE_NAME_MAP` so "
+        "the `matches` and `deliveries` tables share one venue key. "
+        "`OUTsurance Oval` was renamed to its current name, `Mangaung Oval`.",
+        "",
     ]
 
     CLEANING_DOC.write_text("\n".join(lines), encoding="utf-8")

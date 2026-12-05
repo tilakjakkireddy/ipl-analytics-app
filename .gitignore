@@ -15,6 +15,13 @@ data/raw/*
 data/clean/*
 !data/clean/.gitkeep
 
+# Large analytics database (rebuild with src/build_database.py)
+data/ipl.db
+data/ipl.db-journal
+
+# The compact app database is tracked on purpose; ignore only SQLite temp files
+data/app/*-journal
+
 # Notebooks
 .ipynb_checkpoints/
 
