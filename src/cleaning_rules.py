@@ -2,6 +2,15 @@
 
 from __future__ import annotations
 
+# Dismissals that are never credited to the bowler. `retired out` is a valid
+# dismissal for the batter but is not a bowler wicket.
+NON_BOWLER_DISMISSALS = (
+    "run out",
+    "obstructing the field",
+    "retired hurt",
+    "retired out",
+)
+
 # Old or alternate franchise names -> one current/consistent name.
 TEAM_NAME_MAP = {
     "Delhi Daredevils": "Delhi Capitals",

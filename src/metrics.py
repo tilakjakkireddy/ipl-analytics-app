@@ -8,7 +8,8 @@ Cricket rules applied here:
 - Balls faced exclude wides; no-balls count as a ball faced.
 - Bowler runs exclude byes and leg-byes.
 - Legal balls exclude wides and no-balls.
-- Bowler wickets exclude run outs, retired hurt, and obstructing the field.
+- Bowler wickets exclude run outs, retired hurt, retired out, and obstructing
+  the field.
 """
 
 from __future__ import annotations
@@ -18,10 +19,8 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
+from src.cleaning_rules import NON_BOWLER_DISMISSALS
 from src.config import APP_DATA_PATH
-
-# Dismissals that are never credited to the bowler.
-NON_BOWLER_DISMISSALS = ("run out", "retired hurt", "obstructing the field")
 
 PHASES = ("powerplay", "middle", "death")
 
@@ -545,7 +544,7 @@ def phase_stats(player: str, role: str = "batter") -> pd.DataFrame:
         ORDER BY ph.phase_order
         """
     else:
-        sql = """
+        sql = f"""
         WITH phases(phase, phase_order) AS (
             VALUES ('powerplay', 1), ('middle', 2), ('death', 3)
         ),
@@ -561,7 +560,7 @@ def phase_stats(player: str, role: str = "batter") -> pd.DataFrame:
                 SUM(
                     CASE
                         WHEN d.is_wicket = 1
-                         AND wt.wicket_type NOT IN ('run out', 'retired hurt', 'obstructing the field')
+                         AND wt.wicket_type NOT IN {NON_BOWLER_DISMISSALS}
                         THEN 1 ELSE 0
                     END
                 ) AS wickets,
@@ -656,7 +655,7 @@ def batter_vs_bowler(batter: str, bowler: str) -> pd.DataFrame:
     """Head-to-head record for one batter against one bowler."""
     _resolve_player(batter)
     _resolve_player(bowler)
-    sql = """
+    sql = f"""
     SELECT
         bat.player_name AS batter,
         bowl.player_name AS bowler,
@@ -669,7 +668,7 @@ def batter_vs_bowler(batter: str, bowler: str) -> pd.DataFrame:
             CASE
                 WHEN d.is_wicket = 1
                  AND d.dismissed_player_id = d.batter_id
-                 AND wt.wicket_type NOT IN ('run out', 'retired hurt', 'obstructing the field')
+                 AND wt.wicket_type NOT IN {NON_BOWLER_DISMISSALS}
                 THEN 1 ELSE 0
             END
         ) AS dismissals

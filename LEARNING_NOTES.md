@@ -282,3 +282,112 @@ metric can drift into three slightly different definitions. A single module
 means strike rate, economy, and phase boundaries are defined once and tested
 once. It also makes the notebook readable: each cell is a function call plus a
 chart, not 40 lines of SQL, so a reviewer can see the analysis logic quickly.
+
+---
+
+## Phase 3b - Match-preview engine
+
+### What was built
+
+- `src/preview.py`, a preview engine with small, typed functions:
+  - `active_teams()` - teams from the latest season.
+  - `likely_xi(team, n=11)` - data-derived XI plus the full squad pool.
+  - `player_role()` - batter, bowler, or all-rounder from career volume.
+  - `player_at_venue()`, `player_vs_team()`, `player_form()`,
+    `phase_profile()` - context stats with sample sizes.
+  - `matchup_matrix()` - batter-vs-bowler pairs in both directions.
+  - `player_card()` - stats, sample sizes, and rule-based advantages,
+    disadvantages, and neutral notes.
+  - `team_preview()` - head-to-head, venue scoring, toss trend, recent form,
+    and the top five matchups each way.
+- A squad override hook at `data/squads/squad_override.csv`, documented in
+  `docs/squad_update.md`. New franchises return a clear message instead of an
+  error.
+- Transparent rule thresholds in `src/config.py`, explained in
+  `docs/advantage_rules.md`.
+- Seven preview aggregate tables in `data/app/ipl_app.db`:
+  `agg_player_match`, `agg_player_season`, `agg_player_career`,
+  `agg_player_venue`, `agg_player_team`, `agg_batter_bowler`,
+  `agg_player_phase`, plus `agg_venue`.
+- `tests/test_preview.py` with 14 tests, including XI uniqueness, matchup
+  totals against raw SQL, divide-by-zero safety, unknown-player handling, and
+  the override CSV.
+
+### Why it was built that way
+
+- A preview must be fast on Streamlit Cloud. Recomputing venue and player
+  splits from 295,732 deliveries on every click took over two seconds. Moving
+  those group-bys into indexed `agg_*` tables cut every preview call to about
+  0.1-0.3 seconds and kept the database at 25.7 MB, well under the 50 MB budget.
+- The data has no selection, wicketkeeper, or overseas fields, so the engine
+  cannot know a real XI. It ranks players by matches played, adds extra weight
+  for the team's last five matches, and then repairs the XI until it has six
+  batting options and five bowling options. The override CSV is the honest way
+  to inject auction knowledge without pretending it came from the data.
+- Advantages must be auditable. Every rule compares a context rate with the
+  player's career rate and only fires when the sample is reliable. A small
+  sample is shown as neutral with its exact ball count, never as a strength.
+- Role labels were tightened after the sanity check. A player with 5,000 balls
+  faced and 300 legal balls is a batter who bowls occasionally, not an
+  all-rounder, so an all-rounder now needs both volumes to be at least 40% of
+  each other. This stopped Rohit Sharma being labelled an all-rounder.
+
+### Key concepts
+
+- Selection under constraints: greedy ranking plus a repair loop.
+- Precomputation and indexing: trading a little database size for sub-second
+  queries.
+- Reliability tagging: Reliable, Limited, and No data based on ball counts.
+- Rule-based explainability: each advantage has a rule ID, a reason, a sample
+  size, and a reliability tag.
+- Graceful degradation: unknown players, pairings, venues, and new franchises
+  return structured "No data" messages instead of exceptions.
+- Cricket roles from volume and batting position, with no invented metadata.
+
+### Dataset result
+
+- App database: **25.7 MB** (was 21.2 MB), under the 50 MB budget.
+- Aggregate rows: 26,703 player-match, 3,237 player-season, 807 career,
+  7,785 player-venue, 5,658 player-team, 31,381 batter-bowler pairs,
+  2,199 player-phase, 36 venue rows.
+- Preview speed: likely XI about 0.10s, matchup matrix 0.09s, player card
+  0.24s, team preview 0.30s.
+- RCB vs SRH: 27 head-to-head matches (SRH 15, RCB 12); Chinnaswamy averages
+  174.1 first innings and 157.2 second, with a 56.44% chase win rate.
+- CSK vs MI: 41 head-to-head matches (MI 21, CSK 20); Wankhede averages 173.1
+  and 162.0, with a 54.55% chase win rate.
+- 43 pytest tests passing.
+
+### Interview questions
+
+**1. How do you pick a likely XI when the data has no selection or lineup
+field?**
+
+I rank every player who appeared for the team in the latest season by matches
+played, with extra weight for appearances in the team's last five matches. That
+gives a data-driven order, but a pure top-11 can be unbalanced, so I repair it:
+swap the lowest-weight non-bowler for the best available bowling option until
+there are at least five, then do the same for six batting options. If the user
+has auction knowledge, a `squad_override.csv` replaces the automatic pool.
+Nothing in the XI claims to be an official lineup.
+
+**2. Why precompute aggregate tables instead of querying the deliveries table
+each time?**
+
+A venue summary needs to group 295,732 rows by match and innings, which took
+over two seconds. The preview screen calls several such summaries per page, so
+that was too slow for Streamlit Cloud. I compute the player-venue, player-team,
+batter-bowler, phase, and venue aggregates once in `build_app_data.py`, store
+them with indexes, and query them directly. The app database grew from 21.2 MB
+to 25.7 MB, still under the 50 MB budget, and preview calls dropped to about
+0.1-0.3 seconds. The aggregates are also tested against the original metrics
+so the speed-up does not change the numbers.
+
+**3. How do you stop a tiny sample from creating a misleading advantage?**
+
+Every stat carries a sample size and a reliability tag. A batter needs 60 balls
+at a venue, 60 against an opponent, and 12 against a bowler; a bowler needs 24
+legal balls. If the sample is below the threshold, the stat is tagged `Limited`
+or `No data` and is shown as neutral, never as an advantage or disadvantage.
+The rule also includes the observed value, the career baseline, and the exact
+ball count in the reason, so a reviewer can see why the label was produced.

@@ -10,6 +10,7 @@ The app uses a compact copy of the analytics database so it stays well under Str
 - Only dashboard columns are kept; unused fields such as fielder names, `non_boundary`, and the raw `ball` label are dropped.
 - Numeric columns use the smallest practical integer widths (1 or 2 bytes).
 - The database is `VACUUM`ed to remove free pages.
+- Precomputed preview aggregates (`agg_*` tables) keep match-preview queries under about one second on Streamlit Cloud.
 
 ## 2. Tables
 
@@ -21,11 +22,30 @@ The app uses a compact copy of the analytics database so it stays well under Str
 | venues | 36 |
 | players | 807 |
 | wicket_types | 11 |
+| agg_player_match | 26703 |
+| agg_player_season | 3237 |
+| agg_player_career | 807 |
+| agg_player_venue | 7785 |
+| agg_player_team | 5658 |
+| agg_batter_bowler | 31381 |
+| agg_player_phase | 2199 |
+| agg_venue | 36 |
+
+### Preview aggregate tables
+
+- `agg_player_match` - per-player, per-match totals for recent form.
+- `agg_player_season` - season totals per player and team (XI selection).
+- `agg_player_career` - career totals per player (role classification).
+- `agg_player_venue` - batting and bowling totals per player per venue.
+- `agg_player_team` - batting and bowling totals per player per opponent.
+- `agg_batter_bowler` - head-to-head totals for every batter-bowler pair.
+- `agg_player_phase` - powerplay, middle, and death totals per player.
+- `agg_venue` - innings averages and chase outcomes per venue.
 
 ## 3. Size
 
 - Full analytics database: **45.6 MB** (git-ignored).
-- Compact app database: **21.2 MB** (tracked by git).
+- Compact app database: **25.7 MB** (tracked by git).
 - Deployment budget: **50 MB**.
 
 ## 4. Rebuild

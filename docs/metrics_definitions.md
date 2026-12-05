@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | Legal balls | Count of deliveries where `is_legal_ball = 1` | Excludes wides and no-balls |
 | Runs conceded | `SUM(bowler_runs)` | Excludes byes and leg-byes |
-| Wickets | Wickets excluding run out, retired hurt, obstructing the field | Only bowler-credited dismissals |
+| Wickets | Wickets excluding run out, retired hurt, retired out, obstructing the field | Only bowler-credited dismissals |
 | Economy | `runs_conceded / legal_balls * 6` | Runs per over |
 | Bowling average | `runs_conceded / wickets` | Runs per wicket |
 | Bowling strike rate | `legal_balls / wickets` | Balls per wicket |

@@ -16,7 +16,7 @@ WITH spells AS (
         SUM(
             CASE
                 WHEN is_wicket = 1
-                 AND wicket_type NOT IN ('run out', 'obstructing the field', 'retired hurt')
+                 AND wicket_type NOT IN ('run out', 'obstructing the field', 'retired hurt', 'retired out')
                 THEN 1 ELSE 0
             END
         ) AS wickets
@@ -93,7 +93,7 @@ WITH spells AS (
         SUM(
             CASE
                 WHEN is_wicket = 1
-                 AND wicket_type NOT IN ('run out', 'obstructing the field', 'retired hurt')
+                 AND wicket_type NOT IN ('run out', 'obstructing the field', 'retired hurt', 'retired out')
                 THEN 1 ELSE 0
             END
         )                AS wickets,

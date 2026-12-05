@@ -62,7 +62,7 @@ with a foreign key, because a match can have no winner).
 
 - `teams` - season span, matches played, and wins per franchise.
 - `venues` - city, season span, and matches hosted per ground.
-- `players` - matches played, runs, balls faced, wickets, balls bowled, runs conceded. Wickets exclude run outs and obstructing the field.
+- `players` - matches played, runs, balls faced, wickets, balls bowled, runs conceded. Wickets exclude run outs, retired hurt, retired out, and obstructing the field.
 
 ## 4. Indexes
 

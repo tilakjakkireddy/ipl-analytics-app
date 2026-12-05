@@ -30,6 +30,7 @@ from sqlalchemy import (
     select,
 )
 
+from src.cleaning_rules import NON_BOWLER_DISMISSALS
 from src.config import (
     CLEAN_DATA_PATH,
     DATABASE_SCHEMA_DOC,
@@ -39,9 +40,6 @@ from src.config import (
 )
 from src.match_info import NONE, load_match_info
 from src.reporting import markdown_table
-
-# Dismissals that are not credited to the bowler.
-NON_BOWLER_DISMISSALS = ("run out", "obstructing the field", "retired hurt")
 
 METADATA = MetaData()
 
@@ -439,7 +437,7 @@ def write_schema_doc(engine, matches: pd.DataFrame, clean: pd.DataFrame) -> None
         "- `teams` - season span, matches played, and wins per franchise.",
         "- `venues` - city, season span, and matches hosted per ground.",
         "- `players` - matches played, runs, balls faced, wickets, balls bowled, "
-        "runs conceded. Wickets exclude run outs and obstructing the field.",
+        "runs conceded. Wickets exclude run outs, retired hurt, retired out, and obstructing the field.",
         "",
         "## 4. Indexes",
         "",

@@ -41,6 +41,41 @@ APP_DATA_PATH = APP_DATA_DIR / "ipl_app.db"
 
 SQL_DIR = PROJECT_ROOT / "sql"
 
+# Phase 3b: match-preview engine settings.
+# Optional CSV with columns `team,player`; when present it replaces the
+# auto-detected squad pool for the teams it lists. See docs/squad_update.md.
+SQUAD_OVERRIDE_PATH = _resolve_path(
+    "SQUAD_OVERRIDE_PATH", DATA_DIR / "squads" / "squad_override.csv"
+)
+
+# XI selection: ranking weight and balance constraints.
+PREVIEW_LAST_FIVE_BONUS = 2.0       # extra weight per appearance in the last 5
+PREVIEW_MIN_BATTERS = 6             # players with a batting role
+PREVIEW_MIN_BOWLING_OPTIONS = 5     # players with a bowling role
+PREVIEW_BATTER_MIN_BALLS = 60       # season balls to count as a batting option
+PREVIEW_BOWLING_OPTION_MIN_BALLS = 60  # season legal balls to count as a bowler
+PREVIEW_TOP_MATCHUPS = 5            # matchups shown per direction
+
+# Role classification (career balls).
+ROLE_ALL_ROUNDER_BALLS = 300
+ROLE_ALL_ROUNDER_RATIO = 0.4   # smaller volume must be >= 40% of the larger
+ROLE_BATTER_BALLS = 200
+ROLE_BOWLER_BALLS = 200
+ROLE_TOP_ORDER_POSITION = 6
+
+# Reliability tags: a sample at or above the threshold is "Reliable".
+RELIABILITY_BATTER_VENUE_BALLS = 60
+RELIABILITY_BATTER_TEAM_BALLS = 60
+RELIABILITY_BATTER_BOWLER_BALLS = 12
+RELIABILITY_BOWLER_BALLS = 24
+RELIABILITY_FORM_BALLS = 30
+RELIABILITY_PHASE_BALLS = 30
+
+# Advantage rules: percentage difference needed to call a split better/worse.
+ADVANTAGE_RATE_DELTA_PCT = 10.0
+ADVANTAGE_DOMINANCE_DISMISSALS = 3
+ADVANTAGE_MATCHUP_SR_MULTIPLIER = 1.25
+
 DOCS_DIR = PROJECT_ROOT / "docs"
 EXPLORATION_DOC = DOCS_DIR / "data_exploration.md"
 CLEANING_DOC = DOCS_DIR / "cleaning_report.md"

@@ -58,7 +58,7 @@ def test_known_bowler_wickets_match_sql() -> None:
         JOIN wicket_types wt ON wt.wicket_type_id = d.wicket_type_id
         WHERE p.player_name = 'YS Chahal'
           AND d.is_wicket = 1
-          AND wt.wicket_type NOT IN ('run out', 'retired hurt', 'obstructing the field')
+          AND wt.wicket_type NOT IN ('run out', 'retired hurt', 'obstructing the field', 'retired out')
         """
     )
     frame = metrics.bowler_summary({"bowler": "YS Chahal"})
