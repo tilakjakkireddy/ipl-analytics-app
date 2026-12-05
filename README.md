@@ -1,0 +1,72 @@
+# IPL Analytics App
+
+An end-to-end IPL (Indian Premier League) analytics project built with Python,
+pandas, SQL, and Streamlit. The goal is a portfolio-quality sports analytics
+app: ball-by-ball data -> clean dataset -> SQL analysis -> interactive dashboard.
+
+## Status
+
+Phase 1: setup, data download, exploration, and cleaning.
+
+## Setup (Windows PowerShell)
+
+```powershell
+# 1. Create and activate a Python 3.10 virtual environment
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# If activation is blocked by ExecutionPolicy, run this once per session:
+# Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
+# 2. Install dependencies (only what is in requirements.txt)
+python -m pip install -r requirements.txt
+
+# 3. Create your local environment file (optional for Phase 1)
+Copy-Item .env.example .env
+```
+
+## Data pipeline
+
+```powershell
+# Download Cricsheet IPL ball-by-ball CSVs into data/raw/matches/
+python -m src.download_data
+
+# Generate docs/data_exploration.md from the raw data
+python -m src.explore_data
+
+# Clean the data into data/clean/ipl_ball_by_ball.csv
+# and generate docs/cleaning_report.md
+python -m src.clean_data
+
+# Run the tests
+python -m pytest
+```
+
+If the automatic download fails, the script prints the exact URL to download.
+Place the zip in `data/raw/` and re-run the script, or extract the CSVs into
+`data/raw/matches/` manually.
+
+## Project structure
+
+```
+src/        reusable Python code (download, load, clean, explore)
+app/        Streamlit dashboard (later phase)
+sql/        SQL schema and analysis queries
+notebooks/  exploratory notebooks
+tests/      pytest tests
+docs/       data exploration and cleaning reports
+data/raw/   downloaded raw data (git-ignored)
+data/clean/ cleaned datasets (git-ignored)
+```
+
+## Data source
+
+Ball-by-ball IPL data from [Cricsheet](https://cricsheet.org/downloads/),
+used under the Cricsheet data licence. Raw data is not committed to git;
+re-download it with `python -m src.download_data`.
+
+## Documentation
+
+- `docs/data_exploration.md` - raw data profile and quality findings
+- `docs/cleaning_report.md` - before/after cleaning summary
+- `LEARNING_NOTES.md` - phase-by-phase learning log

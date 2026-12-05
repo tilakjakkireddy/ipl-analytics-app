@@ -1,0 +1,25 @@
+desktop.ini
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Data (re-download with src/download_data.py; keep folder placeholders)
+data/raw/*
+!data/raw/.gitkeep
+data/clean/*
+!data/clean/.gitkeep
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Testing
+.pytest_cache/
+
+# Streamlit secrets
+.streamlit/secrets.toml
