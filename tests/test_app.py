@@ -76,3 +76,37 @@ def test_match_preview_rcb_vs_srh_loads_cards_and_matchups(tmp_path: Path) -> No
     assert len(app.expander) >= 22
     # Key matchups table should be present.
     assert len(app.dataframe) >= 1
+
+
+def test_match_preview_defaults_to_all_stadiums(tmp_path: Path) -> None:
+    app = _app_for("match_preview", tmp_path)
+    app.run()
+    assert not app.exception, f"All-stadiums default raised: {app.exception}"
+
+    venue = _selectbox_by_key(app, "preview_venue")
+    assert venue.value == "All stadiums"
+    assert list(venue.options)[0] == "All stadiums"
+    # The stadium breakdown table plus the key-matchups tables.
+    assert len(app.dataframe) >= 1
+    assert len(app.expander) >= 22
+    captions = " ".join(item.value for item in app.caption)
+    assert "Win % counts decided matches only" in captions
+
+
+def test_match_preview_specific_venue_skips_breakdown(tmp_path: Path) -> None:
+    app = _app_for("match_preview", tmp_path)
+    app.run()
+    _selectbox_by_key(app, "preview_venue").set_value("Wankhede Stadium")
+    app.run()
+    assert not app.exception, f"Specific venue raised: {app.exception}"
+    captions = " ".join(item.value for item in app.caption)
+    assert "Win % counts decided matches only" not in captions
+
+
+def test_matchups_dashboard_loads(tmp_path: Path) -> None:
+    app = _app_for("matchups", tmp_path)
+    app.run()
+    assert not app.exception, f"Matchups dashboard raised: {app.exception}"
+    titles = [item.value for item in app.title]
+    assert any("Matchups" in title for title in titles)
+    assert len(app.dataframe) >= 0

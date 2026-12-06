@@ -48,6 +48,20 @@ SQUAD_OVERRIDE_PATH = _resolve_path(
     "SQUAD_OVERRIDE_PATH", DATA_DIR / "squads" / "squad_override.csv"
 )
 
+# Phase 4b: player display names and photos. The CSV is small and tracked; the
+# cache folder holds raw API responses and is git-ignored.
+PLAYERS_DIR = DATA_DIR / "players"
+PLAYER_PROFILES_PATH = PLAYERS_DIR / "player_profiles.csv"
+PLAYER_NAME_OVERRIDES_PATH = PLAYERS_DIR / "name_overrides.csv"
+PLAYER_PROFILE_CACHE_DIR = PLAYERS_DIR / "cache"
+
+# "All stadiums" is a UI sentinel: venue-specific rules are skipped instead of
+# being guessed. Keep the exact label in one place so data and UI agree.
+ALL_STADIUMS_LABEL = "All stadiums"
+
+# Team-at-venue reliability: matches needed before a venue split is reliable.
+RELIABILITY_TEAM_VENUE_MATCHES = 5
+
 # XI selection: ranking weight and balance constraints.
 PREVIEW_LAST_FIVE_BONUS = 2.0       # extra weight per appearance in the last 5
 PREVIEW_MIN_BATTERS = 6             # players with a batting role
@@ -105,6 +119,7 @@ IPL_HOME_CITIES = {
 }
 
 DOCS_DIR = PROJECT_ROOT / "docs"
+PLAYER_PROFILE_REPORT = DOCS_DIR / "player_profiles.md"
 EXPLORATION_DOC = DOCS_DIR / "data_exploration.md"
 CLEANING_DOC = DOCS_DIR / "cleaning_report.md"
 DATABASE_SCHEMA_DOC = DOCS_DIR / "database_schema.md"
@@ -113,5 +128,5 @@ SQL_RESULTS_DOC = DOCS_DIR / "sql_results.md"
 
 def ensure_directories() -> None:
     """Create the folders the pipeline writes to."""
-    for path in (RAW_DIR, CLEAN_DIR, MATCHES_DIR, DOCS_DIR, APP_DATA_DIR):
+    for path in (RAW_DIR, CLEAN_DIR, MATCHES_DIR, DOCS_DIR, APP_DATA_DIR, PLAYERS_DIR):
         path.mkdir(parents=True, exist_ok=True)

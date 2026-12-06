@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from src import metrics, preview
+from src.config import ALL_STADIUMS_LABEL
 
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=8)
@@ -59,8 +60,10 @@ def venues() -> pd.DataFrame:
     return frame[frame["matches"] > 0].reset_index(drop=True)
 
 
-def venue_options() -> list[str]:
-    return venues()["venue"].tolist()
+def venue_options(include_all_stadiums: bool = False) -> list[str]:
+    """Return venue names; optionally prepend the 'All stadiums' sentinel."""
+    names = venues()["venue"].tolist()
+    return [ALL_STADIUMS_LABEL, *names] if include_all_stadiums else names
 
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=8)
@@ -69,7 +72,61 @@ def player_directory() -> pd.DataFrame:
 
 
 def player_names() -> list[str]:
+    """Return internal player keys (Cricsheet short names), sorted by full name."""
     return player_directory()["player"].dropna().tolist()
+
+
+@st.cache_data(show_spinner=False, ttl=3600, max_entries=4)
+def player_profiles() -> pd.DataFrame:
+    return metrics.player_profiles()
+
+
+@st.cache_data(show_spinner=False, ttl=3600, max_entries=2)
+def profile_lookup() -> dict[str, dict[str, str]]:
+    """Return player_key -> profile fields, for fast display-name lookups."""
+    frame = player_profiles()
+    if frame.empty:
+        return {}
+    return {
+        str(row["player_key"]): {
+            "display_name": str(row.get("display_name") or row["player_key"]),
+            "short_name": str(row.get("short_name") or row["player_key"]),
+            "image_url": str(row.get("image_url") or ""),
+            "image_credit_url": str(row.get("image_credit_url") or ""),
+            "image_license": str(row.get("image_license") or ""),
+            "source": str(row.get("source") or ""),
+        }
+        for row in frame.to_dict("records")
+    }
+
+
+def display_name(player_key: str) -> str:
+    """Return the full display name, falling back to the short key."""
+    profile = profile_lookup().get(str(player_key), {})
+    return profile.get("display_name") or str(player_key)
+
+
+def short_name(player_key: str) -> str:
+    """Return the Cricsheet short name used as the internal key."""
+    return str(player_key)
+
+
+def display_label(player_key: str) -> str:
+    """Return a search-box label: full name plus short name when different."""
+    full = display_name(player_key)
+    short = short_name(player_key)
+    return full if full == short else f"{full} · {short}"
+
+
+def image_url(player_key: str) -> str:
+    """Return a player photo URL, or an empty string when none is available."""
+    return profile_lookup().get(str(player_key), {}).get("image_url", "")
+
+
+def image_credit(player_key: str) -> tuple[str, str]:
+    """Return (credit URL, licence) for a player photo."""
+    profile = profile_lookup().get(str(player_key), {})
+    return profile.get("image_credit_url", ""), profile.get("image_license", "")
 
 
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=32)
@@ -163,6 +220,16 @@ def player_season_summary(player: str) -> pd.DataFrame:
     return metrics.player_season_summary(player)
 
 
+@st.cache_data(show_spinner=False, ttl=3600, max_entries=256)
+def player_role(player: str) -> str:
+    return preview.player_role(player)
+
+
+@st.cache_data(show_spinner=False, ttl=3600, max_entries=256)
+def player_current_team(player: str) -> str:
+    return metrics.player_current_team(player)
+
+
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=32)
 def phase_stats(
     player: str,
@@ -188,6 +255,18 @@ def player_compare(player1: str, player2: str) -> pd.DataFrame:
 @st.cache_data(show_spinner=False, ttl=3600, max_entries=32)
 def batter_vs_bowler(batter: str, bowler: str) -> pd.DataFrame:
     return metrics.batter_vs_bowler(batter, bowler)
+
+
+@st.cache_data(show_spinner=False, ttl=3600, max_entries=64)
+def batter_vs_bowler_breakdown(
+    batter: str, bowler: str, by: str = "season"
+) -> pd.DataFrame:
+    return metrics.batter_vs_bowler_breakdown(batter, bowler, by)
+
+
+@st.cache_data(show_spinner=False, ttl=3600, max_entries=32)
+def team_venue_breakdown(team1: str, team2: str) -> pd.DataFrame:
+    return preview.team_venue_breakdown(team1, team2)
 
 
 # ---------------------------------------------------------------------------

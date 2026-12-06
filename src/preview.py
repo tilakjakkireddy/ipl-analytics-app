@@ -34,6 +34,9 @@ RELIABLE = "Reliable"
 LIMITED = "Limited"
 NO_DATA = "No data"
 
+# Sentinel shared with the UI: no single venue selected.
+ALL_STADIUMS_LABEL = config.ALL_STADIUMS_LABEL
+
 # The database stores the historical city spelling, so accept the modern name.
 CITY_ALIASES = {
     "bengaluru": "Bangalore",
@@ -117,6 +120,13 @@ def reliability_tag(sample: int, threshold: int) -> str:
 def _latest_season() -> int:
     """Return the most recent season year in the database."""
     return int(_scalar("SELECT MAX(season_year) FROM matches"))
+
+
+def _is_all_stadiums(venue: str | None) -> bool:
+    """Return True when the UI sentinel means "no single venue"."""
+    if not venue:
+        return True
+    return str(venue).strip().casefold() in {"all stadiums", "all"}
 
 
 def _resolve_team_id(team: str) -> int | None:
@@ -795,6 +805,14 @@ def _context(
 
 def player_at_venue(player: str, venue: str) -> dict[str, object]:
     """Return a player's batting and bowling record at one venue."""
+    if _is_all_stadiums(venue):
+        return {
+            "player": player,
+            "context": config.ALL_STADIUMS_LABEL,
+            "batting": _empty_batting(),
+            "bowling": _empty_bowling(),
+            "message": "Venue not selected",
+        }
     player_id = _resolve_player_id(player)
     venue_id = _resolve_venue_id(venue)
     if player_id is None or venue_id is None:
@@ -1402,6 +1420,7 @@ def player_card(
     vs_team = player_vs_team(player, opp_team)
     form = player_form(player)
     phase = phase_profile(player)
+    all_stadiums = _is_all_stadiums(venue)
 
     if opp_xi is None:
         opp_xi = list(likely_xi(opp_team)["xi"].get("player", []))
@@ -1420,17 +1439,29 @@ def player_card(
     )
 
     if role in {"batter", "all-rounder"}:
-        _rate_rule(
-            items,
-            "batting_strike_rate_at_venue",
-            f"Strike rate at {venue}",
-            venue_stats["batting"]["strike_rate"],
-            career_sr,
-            venue_stats["batting"]["sample_size"],
-            "balls",
-            venue_stats["batting"]["reliability"],
-            True,
-        )
+        if all_stadiums:
+            items["neutral"].append(
+                _item(
+                    "neutral",
+                    "venue_not_selected",
+                    "Venue not selected, so venue-based batting rules are skipped.",
+                    0,
+                    "balls",
+                    NO_DATA,
+                )
+            )
+        else:
+            _rate_rule(
+                items,
+                "batting_strike_rate_at_venue",
+                f"Strike rate at {venue}",
+                venue_stats["batting"]["strike_rate"],
+                career_sr,
+                venue_stats["batting"]["sample_size"],
+                "balls",
+                venue_stats["batting"]["reliability"],
+                True,
+            )
         _rate_rule(
             items,
             "batting_strike_rate_vs_team",
@@ -1455,17 +1486,29 @@ def player_card(
         )
 
     if role in {"bowler", "all-rounder"}:
-        _rate_rule(
-            items,
-            "bowling_economy_at_venue",
-            f"Economy at {venue}",
-            venue_stats["bowling"]["economy"],
-            career_econ,
-            venue_stats["bowling"]["sample_size"],
-            "legal balls",
-            venue_stats["bowling"]["reliability"],
-            False,
-        )
+        if all_stadiums:
+            items["neutral"].append(
+                _item(
+                    "neutral",
+                    "venue_not_selected",
+                    "Venue not selected, so venue-based bowling rules are skipped.",
+                    0,
+                    "legal balls",
+                    NO_DATA,
+                )
+            )
+        else:
+            _rate_rule(
+                items,
+                "bowling_economy_at_venue",
+                f"Economy at {venue}",
+                venue_stats["bowling"]["economy"],
+                career_econ,
+                venue_stats["bowling"]["sample_size"],
+                "legal balls",
+                venue_stats["bowling"]["reliability"],
+                False,
+            )
         _rate_rule(
             items,
             "bowling_economy_vs_team",
@@ -1681,11 +1724,106 @@ def _top_matchups(matchups: pd.DataFrame, n: int) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def team_preview(team1: str, team2: str, venue: str) -> dict[str, object]:
-    """Build the pre-match team preview for two teams at one venue."""
+def team_venue_breakdown(team1: str, team2: str) -> pd.DataFrame:
+    """Return each team's record at every stadium they played at.
+
+    One row per stadium and team, with matches, wins, win %, the average score
+    when batting first, and the average chase score. Reliability uses the
+    number of decided matches at that stadium (`RELIABILITY_TEAM_VENUE_MATCHES`).
+    """
     team1_id = _resolve_team_id(team1)
     team2_id = _resolve_team_id(team2)
-    venue_id = _resolve_venue_id(venue)
+    columns = [
+        "venue",
+        "team",
+        "matches",
+        "wins",
+        "losses",
+        "no_results",
+        "decided_matches",
+        "win_pct",
+        "avg_first_innings",
+        "avg_chase",
+        "reliability",
+    ]
+    if team1_id is None or team2_id is None:
+        return pd.DataFrame(columns=columns)
+
+    frame = _query(
+        """
+        WITH team_matches AS (
+            SELECT match_id, venue_id, result_type, winner_id, team1_id, team2_id
+            FROM matches
+            WHERE team1_id IN (?, ?) OR team2_id IN (?, ?)
+        ),
+        scores AS (
+            SELECT
+                d.match_id,
+                d.batting_team_id,
+                d.innings,
+                SUM(d.total_runs) AS score
+            FROM deliveries d
+            JOIN team_matches tm ON tm.match_id = d.match_id
+            WHERE d.is_super_over = 0
+            GROUP BY d.match_id, d.batting_team_id, d.innings
+        ),
+        per_team AS (
+            SELECT tm.match_id, tm.venue_id, t.team_id, tm.winner_id, tm.result_type
+            FROM team_matches tm
+            JOIN teams t ON t.team_id IN (tm.team1_id, tm.team2_id)
+            WHERE t.team_id IN (?, ?)
+        )
+        SELECT
+            v.venue,
+            t.team_name AS team,
+            COUNT(*) AS matches,
+            SUM(CASE WHEN pt.winner_id = pt.team_id THEN 1 ELSE 0 END) AS wins,
+            SUM(
+                CASE
+                    WHEN pt.result_type <> 'no_result'
+                     AND pt.winner_id <> pt.team_id
+                    THEN 1 ELSE 0
+                END
+            ) AS losses,
+            SUM(CASE WHEN pt.result_type = 'no_result' THEN 1 ELSE 0 END) AS no_results,
+            SUM(CASE WHEN pt.result_type <> 'no_result' THEN 1 ELSE 0 END) AS decided_matches,
+            ROUND(AVG(CASE WHEN s.innings = 1 THEN s.score END), 1) AS avg_first_innings,
+            ROUND(AVG(CASE WHEN s.innings = 2 THEN s.score END), 1) AS avg_chase
+        FROM per_team pt
+        JOIN teams t ON t.team_id = pt.team_id
+        JOIN venues v ON v.venue_id = pt.venue_id
+        LEFT JOIN scores s
+            ON s.match_id = pt.match_id
+           AND s.batting_team_id = pt.team_id
+        GROUP BY v.venue, t.team_name
+        ORDER BY v.venue, t.team_name
+        """,
+        (team1_id, team2_id, team1_id, team2_id, team1_id, team2_id),
+    )
+    if frame.empty:
+        return pd.DataFrame(columns=columns)
+
+    frame["win_pct"] = (
+        100.0 * frame["wins"] / frame["decided_matches"].where(frame["decided_matches"] > 0)
+    ).round(2)
+    frame["reliability"] = [
+        reliability_tag(int(decided), config.RELIABILITY_TEAM_VENUE_MATCHES)
+        for decided in frame["decided_matches"]
+    ]
+    return frame[columns]
+
+
+
+def team_preview(team1: str, team2: str, venue: str | None = None) -> dict[str, object]:
+    """Build the pre-match team preview for two teams.
+
+    ``venue`` may be the ``ALL_STADIUMS_LABEL`` sentinel (or ``None``). In that
+    case the overall head-to-head, recent form, XI, and matchups still work,
+    a stadium-by-stadium breakdown is added, and venue-only numbers are left
+    empty instead of being guessed.
+    """
+    team1_id = _resolve_team_id(team1)
+    team2_id = _resolve_team_id(team2)
     if team1_id is None or team2_id is None:
         missing = team1 if team1_id is None else team2
         return {
@@ -1694,7 +1832,10 @@ def team_preview(team1: str, team2: str, venue: str) -> dict[str, object]:
             "venue": venue,
             "message": f"No history for {missing!r}. Add a squad override to preview it.",
         }
-    if venue_id is None:
+
+    all_stadiums = _is_all_stadiums(venue)
+    venue_id = None if all_stadiums else _resolve_venue_id(str(venue))
+    if not all_stadiums and venue_id is None:
         return {
             "team1": team1,
             "team2": team2,
@@ -1705,15 +1846,25 @@ def team_preview(team1: str, team2: str, venue: str) -> dict[str, object]:
     xi1 = likely_xi(team1)["xi"]
     xi2 = likely_xi(team2)["xi"]
     matchups = matchup_matrix(xi1, xi2)
-    venue_name = _venue_name(venue_id) or venue
+    venue_name = config.ALL_STADIUMS_LABEL if all_stadiums else (_venue_name(venue_id) or venue)
 
     return {
         "team1": team1,
         "team2": team2,
         "venue": venue_name,
+        "all_stadiums": all_stadiums,
         "head_to_head": _head_to_head(team1_id, team2_id),
-        "venue_stats": _venue_stats(venue_id),
-        "toss_trend": _venue_toss_trend(venue_id),
+        "venue_stats": {} if all_stadiums else _venue_stats(venue_id),
+        "toss_trend": (
+            pd.DataFrame(columns=["toss_decision", "decided_matches"])
+            if all_stadiums
+            else _venue_toss_trend(venue_id)
+        ),
+        "venue_breakdown": (
+            team_venue_breakdown(team1, team2)
+            if all_stadiums
+            else pd.DataFrame()
+        ),
         "recent_form": {
             team1: _recent_results(team1_id),
             team2: _recent_results(team2_id),
@@ -1725,6 +1876,7 @@ def team_preview(team1: str, team2: str, venue: str) -> dict[str, object]:
 
 
 __all__ = [
+    "ALL_STADIUMS_LABEL",
     "LIMITED",
     "NO_DATA",
     "RELIABLE",
@@ -1740,4 +1892,5 @@ __all__ = [
     "player_vs_team",
     "reliability_tag",
     "team_preview",
+    "team_venue_breakdown",
 ]

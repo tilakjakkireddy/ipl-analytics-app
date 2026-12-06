@@ -45,8 +45,9 @@ def _player_phase(player: str, role: str, start: int, end: int) -> None:
         theme.show_figure(fig, height=330)
         best = phase.loc[phase["strike_rate"].idxmax()]
         theme.insight(
-            f"{player} scores fastest in the {best['phase']} at SR "
-            f"{best['strike_rate']:.2f} from {int(best['balls_faced'])} balls."
+            f"{data.display_name(player)} scores fastest in the "
+            f"{best['phase']} at SR {best['strike_rate']:.2f} from "
+            f"{int(best['balls_faced'])} balls."
         )
     else:
         if int(phase["legal_balls"].sum()) == 0:
@@ -69,8 +70,9 @@ def _player_phase(player: str, role: str, start: int, end: int) -> None:
         theme.show_figure(fig, height=330)
         best = phase.loc[phase["economy"].idxmin()]
         theme.insight(
-            f"{player} is most economical in the {best['phase']} at "
-            f"{best['economy']:.2f} from {int(best['legal_balls'])} legal balls."
+            f"{data.display_name(player)} is most economical in the "
+            f"{best['phase']} at {best['economy']:.2f} from "
+            f"{int(best['legal_balls'])} legal balls."
         )
 
     st.dataframe(phase, hide_index=True, use_container_width=True)
@@ -155,6 +157,11 @@ def render() -> None:
             key="phase_role",
         )
         if player:
+            components.player_hero(
+                player,
+                data.player_current_team(player) or "IPL",
+                data.player_role(player),
+            )
             _player_phase(
                 player,
                 role.lower(),

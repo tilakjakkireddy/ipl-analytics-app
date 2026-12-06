@@ -90,6 +90,7 @@ def _radar(
         (player1, raw1, theme.CHART_COLORS[0]),
         (player2, raw2, theme.CHART_COLORS[1]),
     ):
+        label = data.display_name(player)
         scores = []
         custom = []
         for index, (_key, _label, lower) in enumerate(metrics):
@@ -100,11 +101,11 @@ def _radar(
             go.Scatterpolar(
                 r=scores + [scores[0]],
                 theta=categories + [categories[0]],
-                name=player,
+                name=label,
                 line=dict(color=color, width=2),
                 fill="toself",
                 customdata=custom + [custom[0]],
-                hovertemplate="%{theta}: %{customdata}<extra>" + player + "</extra>",
+                hovertemplate="%{theta}: %{customdata}<extra>" + label + "</extra>",
             )
         )
     fig.update_layout(
@@ -116,7 +117,7 @@ def _radar(
 
     if role == "batter":
         lead = row1["runs"] >= row2["runs"]
-        leader = player1 if lead else player2
+        leader = data.display_name(player1 if lead else player2)
         theme.insight(
             f"{leader} leads the batting comparison on runs "
             f"({int(max(row1['runs'], row2['runs'])):,} vs "
@@ -124,7 +125,7 @@ def _radar(
             "the radar normalises each shape to 100 for the stronger value."
         )
     else:
-        leader = player1 if row1["wickets"] >= row2["wickets"] else player2
+        leader = data.display_name(player1 if row1["wickets"] >= row2["wickets"] else player2)
         theme.insight(
             f"{leader} leads on wickets "
             f"({int(max(row1['wickets'], row2['wickets'])):,} vs "
@@ -163,6 +164,19 @@ def render() -> None:
         "This page uses career totals so both samples are complete. "
         "Use Player Analysis for a season-range view."
     )
+    hero_left, hero_right = st.columns(2)
+    with hero_left:
+        components.player_hero(
+            player1,
+            data.player_current_team(player1) or "IPL",
+            data.player_role(player1),
+        )
+    with hero_right:
+        components.player_hero(
+            player2,
+            data.player_current_team(player2) or "IPL",
+            data.player_role(player2),
+        )
     display = compare[
         [
             "player",
@@ -177,6 +191,7 @@ def render() -> None:
             "dot_ball_pct",
         ]
     ].copy()
+    display = components.display_frame(display, columns=("player",))
     st.dataframe(display, hide_index=True, use_container_width=True)
     components.download_csv(display, "player_compare.csv", key="compare_csv")
 

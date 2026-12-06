@@ -18,8 +18,8 @@ def _batting_overview(
     frame = data.batter_summary(player, start, end, min_balls=min_balls)
     if frame.empty:
         components.friendly_empty(
-            f"No batting record for {player} in the selected season range "
-            f"with at least {min_balls} balls."
+            f"No batting record for {data.display_name(player)} in the selected "
+            f"season range with at least {min_balls} balls."
         )
         return
     row = frame.iloc[0]
@@ -46,6 +46,7 @@ def _batting_overview(
             "dot_ball_pct",
         ]
     ].copy()
+    display = components.display_frame(display, columns=("batter",))
     st.dataframe(display, hide_index=True, use_container_width=True)
     components.download_csv(display, "player_batting.csv", key="player_batting_csv")
 
@@ -85,8 +86,8 @@ def _batting_overview(
         theme.show_figure(fig, height=340)
         best = trend.loc[trend["runs"].idxmax()]
         theme.insight(
-            f"{player} scored {int(trend['runs'].sum()):,} runs in this range; "
-            f"the best season was {int(best['season_year'])} with "
+            f"{data.display_name(player)} scored {int(trend['runs'].sum()):,} runs "
+            f"in this range; the best season was {int(best['season_year'])} with "
             f"{int(best['runs'])} runs at SR {best['strike_rate']:.2f}."
         )
         components.download_csv(trend, "player_batting_by_season.csv", key="player_bat_season_csv")
@@ -98,8 +99,8 @@ def _bowling_overview(
     frame = data.bowler_summary(player, start, end, min_balls=min_balls)
     if frame.empty:
         components.friendly_empty(
-            f"No bowling record for {player} in the selected season range "
-            f"with at least {min_balls} legal balls."
+            f"No bowling record for {data.display_name(player)} in the selected "
+            f"season range with at least {min_balls} legal balls."
         )
         return
     row = frame.iloc[0]
@@ -126,6 +127,7 @@ def _bowling_overview(
             "dot_ball_pct",
         ]
     ].copy()
+    display = components.display_frame(display, columns=("bowler",))
     st.dataframe(display, hide_index=True, use_container_width=True)
     components.download_csv(display, "player_bowling.csv", key="player_bowling_csv")
 
@@ -165,9 +167,9 @@ def _bowling_overview(
         theme.show_figure(fig, height=340)
         best = trend.loc[trend["wickets"].idxmax()]
         theme.insight(
-            f"{player} took {int(trend['wickets'].sum()):,} wickets in this range; "
-            f"the best season was {int(best['season_year'])} with "
-            f"{int(best['wickets'])} wickets."
+            f"{data.display_name(player)} took {int(trend['wickets'].sum()):,} "
+            f"wickets in this range; the best season was "
+            f"{int(best['season_year'])} with {int(best['wickets'])} wickets."
         )
         components.download_csv(trend, "player_bowling_by_season.csv", key="player_bowl_season_csv")
 
@@ -247,6 +249,13 @@ def render() -> None:
     )
     if player is None:
         return
+
+    components.player_hero(
+        player,
+        data.player_current_team(player) or "IPL",
+        data.player_role(player),
+        subtitle="Career identity · photo and full name from Wikidata",
+    )
 
     view = st.radio(
         "View",

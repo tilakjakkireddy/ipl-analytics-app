@@ -225,15 +225,84 @@ def venues() -> pd.DataFrame:
 
 
 def player_directory() -> pd.DataFrame:
-    """Return every player name with career matches, for search boxes."""
-    return _query(
+    """Return every player with display name and career matches, for search.
+
+    The short Cricsheet name stays the internal key. ``display_name`` is the
+    full name when the build-time profile table has one, otherwise the short
+    name. Older databases without the profile table still work.
+    """
+    try:
+        return _query(
+            """
+            SELECT
+                p.player_name AS player,
+                COALESCE(NULLIF(pp.display_name, ''), p.player_name) AS display_name,
+                c.matches
+            FROM players p
+            LEFT JOIN player_profiles pp ON pp.player_key = p.player_name
+            LEFT JOIN agg_player_career c ON c.player_id = p.player_id
+            ORDER BY display_name COLLATE NOCASE
+            """
+        )
+    except sqlite3.OperationalError:
+        return _query(
+            """
+            SELECT p.player_name AS player, p.player_name AS display_name, c.matches
+            FROM players p
+            LEFT JOIN agg_player_career c ON c.player_id = p.player_id
+            ORDER BY p.player_name
+            """
+        )
+
+
+def player_profiles() -> pd.DataFrame:
+    """Return the display-name and photo table, or an empty frame if absent."""
+    columns = [
+        "player_key",
+        "display_name",
+        "short_name",
+        "image_url",
+        "image_credit_url",
+        "image_license",
+        "source",
+    ]
+    try:
+        return _query(f"SELECT {', '.join(columns)} FROM player_profiles")
+    except sqlite3.OperationalError:
+        return pd.DataFrame(columns=columns)
+
+
+def player_current_team(player: str) -> str:
+    """Return the team a player appeared for most recently, or an empty string.
+
+    A player is linked to a team through the deliveries they faced or bowled,
+    so this also works for players who only batted or only bowled.
+    """
+    player_id = _resolve_player(player)
+    frame = _query(
         """
-        SELECT p.player_name AS player, c.matches
-        FROM players p
-        LEFT JOIN agg_player_career c ON c.player_id = p.player_id
-        ORDER BY p.player_name
-        """
+        WITH appearances AS (
+            SELECT d.batting_team_id AS team_id, m.date
+            FROM deliveries d
+            JOIN matches m ON m.match_id = d.match_id
+            WHERE d.batter_id = ?
+            UNION ALL
+            SELECT d.bowling_team_id AS team_id, m.date
+            FROM deliveries d
+            JOIN matches m ON m.match_id = d.match_id
+            WHERE d.bowler_id = ?
+        )
+        SELECT t.team_name
+        FROM appearances a
+        JOIN teams t ON t.team_id = a.team_id
+        ORDER BY a.date DESC
+        LIMIT 1
+        """,
+        (player_id, player_id),
     )
+    if frame.empty:
+        return ""
+    return str(frame["team_name"].iloc[0])
 
 
 def data_freshness() -> dict[str, object]:
@@ -989,6 +1058,94 @@ def team_phase_stats(
     return _query(sql, params)
 
 
+def batter_vs_bowler_breakdown(
+    batter: str, bowler: str, by: str = "season"
+) -> pd.DataFrame:
+    """Return a batter-vs-bowler record split by season or by phase.
+
+    ``by='season'`` groups by season year; ``by='phase'`` groups by powerplay
+    (overs 1-6), middle (7-15), and death (16-20). Balls exclude wides, and
+    dismissals follow the same bowler-credit rule as `batter_vs_bowler`.
+    """
+    _resolve_player(batter)
+    _resolve_player(bowler)
+    if by == "season":
+        group = "m.season_year"
+        label = "season_year"
+        order = group
+    elif by == "phase":
+        group = (
+            "CASE WHEN d.over_number <= 6 THEN 'powerplay' "
+            "WHEN d.over_number <= 15 THEN 'middle' ELSE 'death' END"
+        )
+        label = "phase"
+        order = (
+            "CASE "
+            "WHEN d.over_number <= 6 THEN 1 "
+            "WHEN d.over_number <= 15 THEN 2 ELSE 3 END"
+        )
+    else:
+        raise ValueError("by must be 'season' or 'phase'")
+
+    frame = _query(
+        f"""
+        SELECT
+            {group} AS {label},
+            COUNT(*) AS deliveries,
+            SUM(CASE WHEN d.is_wide = 0 THEN 1 ELSE 0 END) AS balls,
+            SUM(d.runs_off_bat) AS runs,
+            SUM(CASE WHEN d.is_wide = 0 AND d.runs_off_bat = 0 THEN 1 ELSE 0 END) AS dot_balls,
+            SUM(CASE WHEN d.is_boundary = 1 AND d.runs_off_bat = 4 THEN 1 ELSE 0 END) AS fours,
+            SUM(CASE WHEN d.is_boundary = 1 AND d.runs_off_bat = 6 THEN 1 ELSE 0 END) AS sixes,
+            SUM(
+                CASE
+                    WHEN d.is_wicket = 1
+                     AND d.dismissed_player_id = d.batter_id
+                     AND wt.wicket_type NOT IN {NON_BOWLER_DISMISSALS}
+                    THEN 1 ELSE 0
+                END
+            ) AS dismissals
+        FROM deliveries d
+        JOIN players bat ON bat.player_id = d.batter_id
+        JOIN players bowl ON bowl.player_id = d.bowler_id
+        JOIN matches m ON m.match_id = d.match_id
+        LEFT JOIN wicket_types wt ON wt.wicket_type_id = d.wicket_type_id
+        WHERE bat.player_name COLLATE NOCASE = ?
+          AND bowl.player_name COLLATE NOCASE = ?
+        GROUP BY {group}
+        ORDER BY {order}
+        """,
+        (batter, bowler),
+    )
+    if frame.empty:
+        return pd.DataFrame(
+            columns=[
+                label,
+                "deliveries",
+                "balls",
+                "runs",
+                "dot_balls",
+                "fours",
+                "sixes",
+                "dismissals",
+                "strike_rate",
+                "dot_ball_pct",
+                "batting_average",
+            ]
+        )
+    frame["strike_rate"] = (
+        100.0 * frame["runs"] / frame["balls"].where(frame["balls"] > 0)
+    ).round(2)
+    frame["dot_ball_pct"] = (
+        100.0 * frame["dot_balls"] / frame["balls"].where(frame["balls"] > 0)
+    ).round(2)
+    frame["batting_average"] = (
+        frame["runs"] / frame["dismissals"].where(frame["dismissals"] > 0)
+    ).round(2)
+    return frame
+
+
+
 def batter_vs_bowler(batter: str, bowler: str) -> pd.DataFrame:
     """Head-to-head record for one batter against one bowler."""
     _resolve_player(batter)
@@ -1100,6 +1257,7 @@ __all__ = [
     "batting_average",
     "batter_summary",
     "batter_vs_bowler",
+    "batter_vs_bowler_breakdown",
     "bowler_summary",
     "bowling_average",
     "bowling_strike_rate",
@@ -1110,7 +1268,9 @@ __all__ = [
     "percentage",
     "phase_stats",
     "player_compare",
+    "player_current_team",
     "player_directory",
+    "player_profiles",
     "player_season_summary",
     "safe_divide",
     "season_trend",

@@ -515,3 +515,126 @@ function there first and then wrapped it in `app/data.py`. The UI only formats
 values, chooses colours, and draws charts. That means the notebook, the tests,
 and the app share the same definitions, and a bug fix happens in one place.
 
+
+## Phase 4b - Player identities, matchup dashboard, All stadiums, and UI polish
+
+### What was built
+
+- **Build-time player identity pipeline** in `src/build_player_profiles.py`:
+  - Parses every `info,registry,people,...` line from `data/raw/matches/*_info.csv`
+    to map the Cricsheet short name to a Cricsheet person ID.
+  - Joins Cricsheet `people.csv` (`identifier -> key_cricinfo`) to get the
+    Cricinfo player ID.
+  - Resolves the Wikidata item through `P2697` (Cricinfo player ID), fetches the
+    English label and `P18` image with `wbgetentities`, then resolves the
+    Commons thumbnail URL, file page, and licence with `imageinfo`.
+  - Uses one descriptive User-Agent, batched calls (50 IDs per Wikidata call),
+    polite delays, retries with exponential backoff, and `Retry-After` support.
+    QLever is the primary SPARQL mirror; the official WDQS is a fallback because
+    it is currently rate-limiting.
+  - Writes `data/players/player_profiles.csv` (git-tracked, 117 KB),
+    optional `data/players/name_overrides.csv` (manual corrections win), a
+    coverage report in `docs/player_profiles.md`, and a `player_profiles` table
+    in the app database.
+- **Coverage:** 807 players, **642 full names (79.6%)**, **359 photos (44.5%)**.
+  The report lists the 30 most-used players still unresolved. Missing names fall
+  back to the Cricsheet short name; missing photos fall back to a team-coloured
+  initials avatar.
+- **Display-name plumbing:** `metrics.player_directory()` and
+  `metrics.player_profiles()` join the profile table; `app/data.py` exposes
+  `display_name`, `display_label`, `image_url`, `image_credit`, and
+  `player_current_team`. Player-named tables and charts now show full names and
+  keep the short key in a sibling `*_key` column.
+- **Matchup dashboard:** `components.render_matchup_dashboard()` shows two big
+  player cards (photo, full name, role, team colour), stat tiles for balls
+  faced, runs, dismissals, strike rate, dot %, boundaries (4s/6s), and average,
+  a reliability badge, season and phase Plotly charts with real-number insights,
+  split tables, CSV downloads, and both directions in tabs. Used on the Matchups
+  page and in Match Preview key matchups.
+- **All stadiums mode:** `All stadiums` is the first and default Match Preview
+  venue. `preview.team_venue_breakdown(team1, team2)` returns each team's
+  matches, wins, win %, average first-innings score, average chase score, and a
+  reliability tag per stadium. The page adds a breakdown table, a grouped win-%
+  chart, an insight, and keeps the overall head-to-head, form cards, XI cards,
+  and matchups. Venue-only rules are skipped with a neutral "venue not selected"
+  note, never guessed.
+- **UI polish:** Inter font from Google Fonts, fade-up page load, card and hero
+  hover lift, smooth progress bars, rounded surfaces, consistent spacing, dark
+  mode overrides, `st.fragment` for the matchup sections, spinners, lazy-loaded
+  fixed-size photos with `onerror` initials fallback, and Plotly transitions.
+- **About page:** adds the Wikidata / Wikimedia Commons credit, licence note, and
+  Cricsheet credit.
+- **Tests:** 59 pytest tests pass. New tests cover All-stadiums RCB vs SRH, a
+  specific venue, the venue breakdown, neutral venue rules, and the matchup
+  dashboard.
+- **Database:** 25.9 MB, still under the 50 MB budget.
+
+### Why it was built that way
+
+- Cricsheet short names stay the **internal key** for every delivery, aggregate,
+  and test. Full names and photos are display-only, so adding identity does not
+  change a single cricket number.
+- Names and images are resolved **once at build time**. The running app reads
+  SQLite and the CSV only, so the UI never waits on Wikidata and never breaks
+  when a public API is slow or rate-limited.
+- Wikidata `P2697` is the documented Cricinfo ID property. Using the Cricinfo
+  registry as the join key avoids fuzzy name matching, which would create false
+  identities for common names.
+- Photos are only taken from Wikimedia Commons, with the file page stored as the
+  credit link and the licence stored separately. This respects attribution and
+  avoids scraping sites whose terms forbid it.
+- `All stadiums` is a **sentinel**, not a real venue. The preview explicitly
+  skips venue rules and says so. That is safer than inventing a fake venue
+  average or silently falling back to the wrong ground.
+- `st.fragment` keeps the matchup dashboard and key matchups from rerunning the
+  whole preview when a local control changes, which matters on a phone.
+
+### Key concepts
+
+- Build-time enrichment pipelines: cache raw API responses, write a small
+  tracked output, and keep network access out of the app.
+- SPARQL and MediaWiki APIs: property joins (`P2697`), batched entity lookups,
+  `imageinfo`, thumbnails, and licence metadata.
+- Polite API use: descriptive User-Agent, batching, delays, retries, backoff,
+  and honouring `Retry-After`.
+- Key versus label: stable internal IDs for joins and tests, human labels only
+  for display.
+- Sentinel values and explicit "not selected" states instead of fabricated
+  defaults.
+- Defensive UI: fixed-size image containers, `onerror` fallbacks, lazy loading,
+  and sample-size badges.
+- Streamlit fragments, cached data wrappers, and `AppTest` smoke tests.
+
+### Interview questions
+
+**1. Why keep the Cricsheet short name instead of replacing it with the full
+name everywhere?**
+
+The short name is the stable join key already used by deliveries, aggregates,
+tests, and the preview engine. Replacing it would require a migration and could
+break historic rows or duplicate players with similar names. Keeping it and
+adding a display-name table separates identity from analytics: every cricket
+number stays reproducible, while the UI can show "Virat Kohli" instead of
+"V Kohli". The short name is still shown in small text when it differs, so the
+mapping stays visible.
+
+**2. How did you handle missing names, missing photos, and rate-limited APIs?**
+
+Missing names fall back to the short name; missing photos fall back to a
+team-coloured initials avatar with a fixed size so the layout does not jump.
+API failures are retried with exponential backoff and `Retry-After`, and every
+response is cached. Because the enrichment runs at build time, a slow or
+rate-limited API delays the build, not the app. If the official Wikidata Query
+Service is unavailable, the script uses the QLever mirror for the Cricinfo-ID
+lookup and still fetches labels and images directly from Wikidata and Commons.
+
+**3. Why is "All stadiums" handled as a special sentinel rather than a normal
+venue?**
+
+A normal venue has one ground, one pitch history, and one set of toss and chase
+trends. "All stadiums" is a scope, not a ground. Treating it as a venue would
+either return no rows or mix incomparable grounds into a fake average. The
+sentinel lets the app show overall head-to-head, form, XIs, and player cards, plus
+a real stadium-by-stadium breakdown, while explicitly marking venue-only rules
+as "not selected". This keeps the analysis honest and makes the limitation
+visible to the user.

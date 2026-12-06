@@ -118,3 +118,11 @@ file replaces the automatic pool for the teams it lists.
   sample size.
 - Small samples are visible as neutral instead of being hidden or inflated.
 - No rule uses reputation, auction price, or manual judgement.
+
+## 8. All-stadiums mode
+
+When no single venue is selected, venue-based advantage and disadvantage rules
+are not evaluated. The player card keeps the reliable career, opponent, recent
+form, phase, and matchup rules, and adds a neutral `venue_not_selected` item.
+A neutral item can never become an advantage or disadvantage. This avoids
+comparing a player with a mixed set of grounds as if it were one venue.

@@ -119,3 +119,23 @@ applied with `NULLIF(denominator, 0)`.
   (`NULL`), not zero.
 - The 2026 season is partial (data ends 2026-05-31), so season totals for 2026
   are lower than a full season.
+
+## 9. Player display names and photos
+
+`player_profiles` is a build-time table keyed by the Cricsheet short name. The
+short name remains the join key for every delivery and aggregate; `display_name`
+is used only for display. Full names and photos come from Wikidata (`P2697`
+Cricinfo player ID, English label, `P18` image) and Wikimedia Commons
+(`imageinfo` thumbnail, file page, licence). When a full name is missing the
+short name is shown; when a photo is missing the app shows an initials avatar.
+Manual corrections in `data/players/name_overrides.csv` win over automatic data.
+
+## 10. "All stadiums" scope
+
+`All stadiums` is a UI sentinel, not a venue. In that mode the app reports the
+overall head-to-head, recent form, likely XIs, player cards, and a
+stadium-by-stadium table (`team_venue_breakdown`). Venue-only rules such as
+"strike rate at this ground" are skipped and shown as neutral "venue not
+selected". No venue average, chase rate, or toss trend is invented for the
+all-stadiums scope. `team_venue_breakdown` uses decided matches for win % and
+tags a stadium split `Reliable` only at 5+ decided matches.

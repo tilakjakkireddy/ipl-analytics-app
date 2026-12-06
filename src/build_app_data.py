@@ -611,6 +611,11 @@ def write_app_database(
             """
         )
         connection.commit()
+        # Display names and photos are built separately from Cricsheet +
+        # Wikidata; re-attach them so a rebuild does not lose player identity.
+        from src.build_player_profiles import attach_profiles
+
+        attach_profiles(connection)
         connection.execute("VACUUM")
         connection.commit()
     finally:
@@ -659,6 +664,8 @@ def write_app_data_doc(
         "- `agg_batter_bowler` - head-to-head totals for every batter-bowler pair.",
         "- `agg_player_phase` - powerplay, middle, and death totals per player.",
         "- `agg_venue` - innings averages and chase outcomes per venue.",
+        "- `player_profiles` - optional display name, photo URL, and credit per",
+        "  player key (built by `python -m src.build_player_profiles`).",
         "",
         "## 3. Size",
         "",

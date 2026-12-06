@@ -246,3 +246,43 @@ def test_team_preview_unknown_venue_and_team() -> None:
 
     unknown_team = preview.team_preview("New Franchise 2027", SRH, VENUE)
     assert "No history" in unknown_team["message"]
+
+
+def test_team_venue_breakdown_rcb_vs_srh() -> None:
+    breakdown = preview.team_venue_breakdown(RCB, SRH)
+
+    assert not breakdown.empty
+    assert set(breakdown["team"]) == {RCB, SRH}
+    assert breakdown["venue"].nunique() >= 10
+    assert breakdown["win_pct"].between(0, 100).all()
+    assert breakdown["reliability"].isin(
+        {preview.RELIABLE, preview.LIMITED, preview.NO_DATA}
+    ).all()
+    # A row must never claim more wins than decided matches.
+    assert (breakdown["wins"] <= breakdown["decided_matches"]).all()
+
+
+def test_team_preview_all_stadiums_uses_breakdown_and_skips_venue_stats() -> None:
+    result = preview.team_preview(RCB, SRH, preview.ALL_STADIUMS_LABEL)
+
+    assert result["message"] is None
+    assert result["all_stadiums"] is True
+    assert result["venue"] == preview.ALL_STADIUMS_LABEL
+    assert result["venue_stats"] == {}
+    assert result["head_to_head"]["summary"]["matches"] == 27
+    assert not result["venue_breakdown"].empty
+    assert not result["key_matchups"].empty
+
+
+def test_player_card_all_stadiums_skips_venue_rules() -> None:
+    card = preview.player_card("V Kohli", RCB, SRH, preview.ALL_STADIUMS_LABEL)
+
+    assert card["message"] is None
+    assert card["venue_stats"]["message"] == "Venue not selected"
+    rules = [item["rule"] for item in card["neutral"]]
+    assert any("venue" in rule for rule in rules)
+    named_rules = [
+        item["rule"]
+        for item in card["advantages"] + card["disadvantages"]
+    ]
+    assert not any("at_venue" in rule for rule in named_rules)

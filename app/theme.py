@@ -69,34 +69,54 @@ def inject_theme() -> None:
     st.markdown(
         """
         <style>
+        @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
         :root {
             --ipl-border: #E4E7EC;
+            --ipl-surface: #FFFFFF;
             --ipl-muted: #667085;
             --ipl-text: #1F2937;
             --ipl-green: #0F7A3D;
             --ipl-green-bg: #E9F8EF;
             --ipl-red: #B42318;
             --ipl-red-bg: #FDECEC;
+            --ipl-radius: 14px;
         }
         html, body, [data-testid="stAppViewContainer"] {
-            font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+            font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
         }
         .block-container {
             padding-top: 1.1rem;
             padding-bottom: 2.4rem;
             max-width: 1180px;
         }
+        /* Soft load animation: content fades and slides up once per rerun. */
+        .block-container > div {
+            animation: ipl-fade-up 0.42s ease-out both;
+        }
+        @keyframes ipl-fade-up {
+            from { opacity: 0; transform: translateY(10px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .block-container > div { animation: none; }
+            * { transition: none !important; }
+        }
         h1, h2, h3 { letter-spacing: -0.02em; }
         h1 { font-size: clamp(1.55rem, 4vw, 2.15rem) !important; }
         h2 { font-size: clamp(1.15rem, 3vw, 1.45rem) !important; }
         .ipl-subtitle { color: var(--ipl-muted); margin-top: -0.45rem; }
         .ipl-card {
-            background: #FFFFFF;
+            background: var(--ipl-surface);
             border: 1px solid var(--ipl-border);
-            border-radius: 14px;
+            border-radius: var(--ipl-radius);
             padding: 0.72rem 0.85rem;
             box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
             height: 100%;
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+        }
+        .ipl-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(16, 24, 40, 0.10);
         }
         .ipl-card .ipl-label {
             color: var(--ipl-muted);
@@ -206,10 +226,128 @@ def inject_theme() -> None:
             padding-top: 0.7rem;
             margin-top: 1.1rem;
         }
+        /* Player photo avatar: fixed size so the layout never jumps. */
+        .ipl-avatar {
+            position: relative;
+            flex: 0 0 auto;
+            border-radius: 50%;
+            overflow: hidden;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, var(--avatar-accent, #475467), #111827);
+            color: #FFFFFF;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            border: 2px solid rgba(255, 255, 255, 0.75);
+            box-shadow: 0 2px 6px rgba(16, 24, 40, 0.18);
+        }
+        .ipl-avatar img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: top center;
+        }
+        .ipl-avatar-initials { line-height: 1; }
+        /* Big identity card used by the matchup dashboard and previews. */
+        .ipl-hero {
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+            padding: 0.85rem 0.9rem;
+            border-radius: var(--ipl-radius);
+            border: 1px solid var(--ipl-border);
+            border-left: 5px solid var(--hero-accent, #475467);
+            background: var(--ipl-surface);
+            box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+            margin-bottom: 0.55rem;
+        }
+        .ipl-hero:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 22px rgba(16, 24, 40, 0.10);
+        }
+        .ipl-hero-body { min-width: 0; }
+        .ipl-hero-name {
+            font-size: 1.06rem;
+            font-weight: 800;
+            color: var(--ipl-text);
+            line-height: 1.2;
+            overflow-wrap: anywhere;
+        }
+        .ipl-hero-short {
+            color: var(--ipl-muted);
+            font-size: 0.74rem;
+            margin-top: 0.1rem;
+        }
+        .ipl-hero-meta { margin-top: 0.35rem; }
+        .ipl-hero-sub {
+            color: var(--ipl-muted);
+            font-size: 0.76rem;
+            margin-top: 0.2rem;
+        }
+        .ipl-player-head {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            margin-bottom: 0.55rem;
+        }
+        .ipl-player-head-body { min-width: 0; }
+        .ipl-player-full {
+            font-weight: 750;
+            font-size: 0.98rem;
+            color: var(--ipl-text);
+            line-height: 1.2;
+        }
+        .ipl-player-short {
+            color: var(--ipl-muted);
+            font-size: 0.72rem;
+        }
+        .ipl-player-meta { margin-top: 0.28rem; }
+        /* Smooth progress bars (dot-ball share and similar). */
+        div[data-testid="stProgress"] div {
+            transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        div[data-testid="stProgress"] > div > div > div {
+            border-radius: 999px;
+        }
+        /* Softer tabs and expanders so sections feel related. */
+        button[data-baseweb="tab"] {
+            transition: color 0.18s ease, border-color 0.18s ease;
+        }
+        div[data-testid="stExpander"] {
+            transition: box-shadow 0.18s ease, border-color 0.18s ease;
+        }
+        div[data-testid="stExpander"]:hover {
+            border-color: #C7CDD6;
+            box-shadow: 0 6px 16px rgba(16, 24, 40, 0.07);
+        }
+        /* Dark mode: keep custom cards readable instead of white-on-white. */
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --ipl-border: #2A3441;
+                --ipl-surface: #161C24;
+                --ipl-muted: #9AA7B8;
+                --ipl-text: #E6EAF0;
+                --ipl-green-bg: #123524;
+                --ipl-red-bg: #3A1717;
+            }
+            .ipl-card, .ipl-hero, div[data-testid="stExpander"] {
+                box-shadow: none;
+            }
+            .ipl-insight { background: #111820; color: #C7D0DB; border-color: #2A3441; }
+            .ipl-note { background: #2A210F; color: #F5D08A; border-left-color: #B7791F; }
+            .chip.neutral, .chip.nodata { background: #1F2731; color: #C7D0DB; border-color: #2A3441; }
+            .ipl-form.won { background: #123524; color: #7BE0A2; }
+            .ipl-form.lost { background: #3A1717; color: #FCA5A5; }
+            .ipl-form.nr { background: #1F2731; color: #C7D0DB; }
+        }
         div[data-testid="stExpander"] {
             border: 1px solid var(--ipl-border);
             border-radius: 12px;
-            background: #FFFFFF;
+            background: var(--ipl-surface);
             margin-bottom: 0.45rem;
         }
         div[data-testid="stExpander"] summary { font-size: 0.9rem; }
@@ -360,6 +498,7 @@ def style_figure(fig: go.Figure, height: int = 320, title: str | None = None) ->
         ),
         hoverlabel=dict(font_size=11),
         bargap=0.28,
+        transition=dict(duration=250, easing="cubic-in-out"),
     )
     fig.update_xaxes(automargin=True, title_font_size=11, tickfont_size=10)
     fig.update_yaxes(automargin=True, title_font_size=11, tickfont_size=10)

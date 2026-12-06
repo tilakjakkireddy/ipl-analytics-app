@@ -22,6 +22,9 @@ data/ipl.db-journal
 # The compact app database is tracked on purpose; ignore only SQLite temp files
 data/app/*-journal
 
+# Raw Wikidata / Commons API cache (rebuild with build_player_profiles.py)
+data/players/cache/
+
 # Notebooks
 .ipynb_checkpoints/
 

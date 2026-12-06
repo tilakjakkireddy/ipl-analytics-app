@@ -42,6 +42,14 @@ Ball-by-ball data comes from **[Cricsheet](https://cricsheet.org/downloads/)**,
 used under the Cricsheet data licence. This is an independent learning project
 and is not affiliated with the IPL, BCCI, or any franchise.
 
+Player **full names and photos** come from **[Wikidata](https://www.wikidata.org/)**
+(Cricinfo player ID property `P2697`) and **[Wikimedia Commons](https://commons.wikimedia.org/)**
+(`P18` images). Image licences vary; each photo links to its Commons file page
+for the exact licence and author. Photos are loaded from Wikimedia's thumbnail
+service, never scraped from ESPNcricinfo, the IPL, or Getty Images. Where no
+free image exists, the app shows an initials avatar instead. Manual corrections
+can be added in `data/players/name_overrides.csv`.
+
 ### Metric definitions
 
 | Metric | Definition |
