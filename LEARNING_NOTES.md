@@ -391,3 +391,127 @@ legal balls. If the sample is below the threshold, the stat is tagged `Limited`
 or `No data` and is shown as neutral, never as an advantage or disadvantage.
 The rule also includes the observed value, the career baseline, and the exact
 ball count in the reason, so a reviewer can see why the label was produced.
+
+---
+
+## Phase 4 - Streamlit app and two-season XI pool
+
+### What was built
+
+- **XI pool upgrade:** `likely_xi()` now builds its automatic pool from the
+  latest **two seasons**, with the latest season weighted higher. The weights
+  live in `src/config.py` (`PREVIEW_SEASON_WEIGHTS = {0: 1.0, 1: 0.6}`) and the
+  window is `PREVIEW_POOL_SEASONS = 2`. Player totals are summed across the
+  window, while ranking uses `weighted_matches + 2.0 x last-five appearances`.
+  The `data/squads/squad_override.csv` path and override behaviour are unchanged.
+- **App foundation:**
+  - `.streamlit/config.toml` for the light theme.
+  - `app/theme.py` for franchise colours, mobile-first CSS, metric cards,
+    green/red advantage chips, reliability badges, and Plotly spacing.
+  - `app/data.py` for cached access to `src.metrics` and `src.preview`.
+  - `app/sidebar.py` for the global season range, minimum balls, and minimum
+    matches filters.
+  - `app/components.py` for CSV downloads, partial-name player search, recent
+    form strips, and the expandable player card.
+  - `app/streamlit_app.py` for `st.navigation` with callable page renderers.
+- **Pages:**
+  1. **Match Preview** (home): team/venue selectors, historic-team checkbox,
+     head-to-head, venue first-innings average, chase win %, toss trend, recent
+     form, swap-able XI multiselects, 22 player cards, key matchups both ways,
+     and the required notices/disclaimer.
+  2. **Team Analysis:** season record, toss impact, home vs away, season trend.
+  3. **Player Analysis:** partial-name search, batting/bowling view, summary,
+     season trend, and phase profile.
+  4. **Player Compare:** two players side by side with normalised batting and
+     bowling radars, plus a raw comparison table.
+  5. **Matchups:** batter-vs-bowler lookup with sample-size badge.
+  6. **Venue Analysis:** venue scoring, chase rates, toss trend, and a Hyderabad
+     quick-select for the Rajiv Gandhi International Stadium.
+  7. **Phase Analysis:** powerplay/middle/death for a player or a team.
+  8. **About / Methodology:** definitions, reliability thresholds, advantage
+     rules, two-season XI rule, Cricsheet credit, and data freshness from the DB.
+- **Metrics additions:** `seasons()`, `teams()`, `venues()`,
+  `player_directory()`, `data_freshness()`, `home_away_summary()`,
+  `venue_toss_impact()`, `player_season_summary()`, `team_phase_stats()`, and
+  season-range support on `team_summary`, `toss_impact`, `phase_stats`, and the
+  batter/bowler filters.
+- **Tests:** `tests/test_app.py` uses `streamlit.testing.v1.AppTest` to load
+  every page without an exception, test the navigation entrypoint, and test
+  Match Preview for RCB vs SRH (asserts 22 cards and a matchups table).
+- **Local run:** `python -m streamlit run app/streamlit_app.py` served at
+  <http://localhost:8501>.
+
+### Why it was built that way
+
+- The latest two seasons stop a good player being dropped after one injured or
+  partial season, while the higher latest-season weight keeps current form
+  relevant. Keeping the weights in config makes the rule auditable.
+- All data access goes through `app/data.py`, which wraps `src.metrics` and
+  `src.preview`. The pages only format numbers and build charts; they never
+  write SQL. That keeps one definition for strike rate, economy, phases, and
+  reliability.
+- `st.cache_data` is important because one match preview builds 22 player
+  cards, and each card runs venue, opponent, form, phase, and matchup queries.
+  Caching by arguments makes the first render slower but subsequent swaps fast.
+- The app is designed for a phone: single-column card layout, tight Plotly
+  margins, large tap targets, horizontal tabs, and short insight captions.
+- Callable `st.navigation` pages replaced a `pages/` directory because
+  Streamlit's automatic multipage detection conflicted with `st.navigation`.
+  Callable renderers are also easy to test with `AppTest`.
+- Every chart has a one-line caption built from the plotted values, so the app
+  explains itself instead of showing a decorative chart.
+
+### Key concepts
+
+- Cached analytics wrappers (`st.cache_data`) and argument-based cache keys.
+- `st.navigation` with callable pages and unique `url_path` values.
+- Session-state filters shared across pages.
+- Responsive CSS and Plotly layout tuning for small screens.
+- Reliability-aware UI: green advantages, red disadvantages, and neutral notes.
+- Normalising metrics for a radar chart, including inverting lower-is-better
+  metrics such as economy and bowling average.
+- Smoke testing Streamlit pages without a browser using `AppTest`.
+- Test isolation: dynamic UTF-8 wrapper scripts avoid Windows `cp1252` issues
+  and let `AppTest` run each page renderer on its own.
+
+### Dataset and sanity results
+
+- RCB likely XI after the two-season upgrade: V Kohli, D Padikkal,
+  RM Patidar, JM Sharma, TH David, KH Pandya, R Shepherd, Rasikh Salam,
+  B Kumar, JR Hazlewood, Suyash Sharma.
+- SRH likely XI: Abhishek Sharma, TM Head, Ishan Kishan, H Klaasen,
+  Nithish Kumar Reddy, Aniket Verma, PJ Cummins, Shivang Kumar, HV Patel,
+  E Malinga, Sakib Hussain.
+- Both XIs meet the balance rule (at least 6 batting options and 5 bowling
+  options); all 22 players have match rows in the latest two seasons.
+- App database remains 25.7 MB, under the 50 MB budget.
+- **53 pytest tests passing** (including 10 new AppTest smoke tests).
+
+### Interview questions
+
+**1. Why pool the likely XI over two seasons instead of one?**
+
+One season is a small sample and can punish a player who was injured, rested,
+or joined late. Using two seasons widens the pool, and weighting the latest
+season at 1.0 versus 0.6 for the previous season keeps current form more
+important. The weights are config constants, so the selection rule is
+transparent and easy to change after an auction.
+
+**2. Why cache the app data and what exactly gets cached?**
+
+A single match preview builds 22 player cards, and each card runs several
+aggregate queries for venue, opponent, recent form, phase, and matchups. Without
+caching, every widget interaction would repeat that work. I cache the
+parameterised wrappers in `app/data.py` with `st.cache_data`, so the first
+render is slower but changing a filter or reopening a card reuses the result.
+The cache key includes team, player, venue, and opposition XI, so a swapped XI
+correctly recalculates instead of showing stale cards.
+
+**3. How do you keep analytics logic out of the UI?**
+
+The Streamlit pages never contain SQL. Every number comes from a function in
+`src/metrics.py` or `src/preview.py`; when a page needed a new view, I added the
+function there first and then wrapped it in `app/data.py`. The UI only formats
+values, chooses colours, and draws charts. That means the notebook, the tests,
+and the app share the same definitions, and a bug fix happens in one place.
+

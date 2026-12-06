@@ -8,6 +8,21 @@ app: ball-by-ball data -> clean dataset -> SQL analysis -> interactive dashboard
 
 Phase 1: setup, data download, exploration, and cleaning.
 Phase 2: SQLite database, 25 SQL analyses, and a compact app dataset.
+Phase 3: corrected match outcomes, metrics library, and analysis notebook.
+Phase 3b: data-driven match-preview engine and aggregate tables.
+Phase 4: Streamlit app with match preview, team/player/venue/phase analysis,
+player compare, matchups, and methodology pages.
+Phase 5 (next): Win Predictor.
+
+## Run the app (Windows PowerShell)
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m streamlit run app/streamlit_app.py
+```
+
+Open <http://localhost:8501>. The app reads only
+`data/app/ipl_app.db` through `src/metrics.py` and `src/preview.py`.
 
 ## Setup (Windows PowerShell)
 
@@ -60,12 +75,12 @@ Place the zip in `data/raw/` and re-run the script, or extract the CSVs into
 ## Project structure
 
 ```
-src/        reusable Python code (download, load, clean, explore, database)
-app/        Streamlit dashboard (later phase)
+src/        reusable Python code (download, load, clean, explore, database, metrics, preview)
+app/        Streamlit app: entrypoint, theme, cached data access, and views
 sql/        SQL analysis queries (25 queries in 5 files)
 notebooks/  exploratory notebooks
-tests/      pytest tests
-docs/       exploration, cleaning, schema, and SQL result reports
+tests/      pytest tests, including AppTest page smoke tests
+docs/       exploration, cleaning, schema, metric, and SQL result reports
 data/raw/   downloaded raw data (git-ignored)
 data/clean/ cleaned datasets (git-ignored)
 data/ipl.db full analytics database (git-ignored)

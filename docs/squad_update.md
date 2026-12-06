@@ -45,10 +45,10 @@ instead of silently using the wrong squad.
   that team's squad pool.
 - If the file does not exist, or has no rows for a team, the engine falls back
   to the automatic pool: everyone who batted or bowled for the team in the
-  latest season.
-- The XI is still picked by data: matches played, extra weight for the team's
-  last five matches, then the balance repair (at least six batting options and
-  five bowling options).
+  latest two seasons.
+- The XI is still picked by data: weighted matches (latest season counts more),
+  extra weight for the team's last five matches, then the balance repair (at
+  least six batting options and five bowling options).
 
 ## 4. New franchises with no history
 

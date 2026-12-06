@@ -8,7 +8,7 @@ import time
 import pandas as pd
 import pytest
 
-from src import preview
+from src import config, preview
 from src.cleaning_rules import NON_BOWLER_DISMISSALS
 from src.config import APP_DATA_PATH
 
@@ -87,19 +87,21 @@ def test_likely_xi_has_11_unique_players(team: str) -> None:
     assert result["bowling_options"] >= 5
 
     season = result["season"]
+    seasons = [season - offset for offset in range(config.PREVIEW_POOL_SEASONS)]
+    placeholders = ",".join("?" for _ in seasons)
     connection = sqlite3.connect(APP_DATA_PATH)
     try:
         played = {
             row[0]
             for row in connection.execute(
-                """
+                f"""
                 SELECT DISTINCT p.player_name
                 FROM agg_player_match a
                 JOIN players p ON p.player_id = a.player_id
                 JOIN teams t ON t.team_id = a.team_id
-                WHERE t.team_name = ? AND a.season_year = ?
+                WHERE t.team_name = ? AND a.season_year IN ({placeholders})
                 """,
-                (team, season),
+                (team, *seasons),
             )
         }
     finally:

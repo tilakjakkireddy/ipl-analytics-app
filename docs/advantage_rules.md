@@ -87,20 +87,29 @@ never used.
 
 ## 6. XI balance rules
 
-The likely XI starts as the top 11 players by:
+The automatic squad pool is everyone who appeared for the team in the latest
+two seasons. The latest season is weighted higher so current form matters while
+a player who missed part of the newest season can still be selected:
 
 ```text
-weight = matches played + 2.0 x appearances in the team's last 5 matches
+pool   = players with a season row in season N or season N-1
+weight = 1.0 x latest-season matches + 0.6 x previous-season matches
+         + 2.0 x appearances in the team's last 5 matches
 ```
 
-It is then repaired until it has:
+The season weights live in `src/config.py` as
+`PREVIEW_SEASON_WEIGHTS = {0: 1.0, 1: 0.6}`; index 0 is the latest season.
+
+The XI starts as the top 11 players by weight. It is then repaired until it
+has:
 
 - at least **6 batting options** (`PREVIEW_MIN_BATTERS`), and
 - at least **5 bowling options** (`PREVIEW_MIN_BOWLING_OPTIONS`).
 
 A batting option is a batter or all-rounder, or a player with 60+ balls faced
-in the season. A bowling option is a bowler or all-rounder, or a player with
-60+ legal balls in the season.
+in the pool window. A bowling option is a bowler or all-rounder, or a player
+with 60+ legal balls in the pool window. A `data/squads/squad_override.csv`
+file replaces the automatic pool for the teams it lists.
 
 ## 7. Why this is honest
 

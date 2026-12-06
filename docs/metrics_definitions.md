@@ -69,22 +69,30 @@ add up to the player's overall batting or bowling totals.
 
 | Function | Returns | Purpose |
 | --- | --- | --- |
-| `team_summary(season=None, min_matches=0)` | DataFrame | Win/loss record per franchise |
-| `toss_impact(season=None)` | DataFrame | Toss winner win % by decision |
+| `team_summary(season=None, min_matches=0, season_start=None, season_end=None)` | DataFrame | Win/loss record per franchise |
+| `toss_impact(season=None, season_start=None, season_end=None)` | DataFrame | Toss winner win % by decision |
+| `home_away_summary(team, season_start=None, season_end=None)` | DataFrame | Home versus away/neutral win % |
 | `venue_summary(venue=None, min_matches=0)` | DataFrame | First/second innings averages and chase % |
+| `venue_toss_impact(venue)` | DataFrame | Toss winner win % at one venue |
 | `batter_summary(filters=None, min_balls=0)` | DataFrame | Batting totals and rates |
 | `bowler_summary(filters=None, min_balls=0)` | DataFrame | Bowling totals and rates |
-| `phase_stats(player, role='batter')` | DataFrame | Powerplay/middle/death split |
+| `player_season_summary(player)` | DataFrame | Batting and bowling totals by season |
+| `phase_stats(player, role='batter', season_start=None, season_end=None)` | DataFrame | Powerplay/middle/death split |
+| `team_phase_stats(team, season_start=None, season_end=None)` | DataFrame | Team batting and bowling by phase |
 | `player_compare(p1, p2)` | DataFrame | Two-player batting/bowling comparison |
 | `batter_vs_bowler(batter, bowler)` | DataFrame | Head-to-head matchup |
 | `hyderabad_summary()` | DataFrame | Rajiv Gandhi Stadium and SRH home numbers |
 | `season_trend(team=None)` | DataFrame | Scoring rate and boundaries by season |
 | `top_n(metric, n=10, role='batter', min_balls=0, season=None)` | DataFrame | Threshold-filtered leaderboard |
+| `seasons()`, `teams()`, `venues()`, `player_directory()` | DataFrame | Filter options for the app |
+| `data_freshness()` | dict | Match coverage and database file timestamp |
 
 ### Supported filters
 
-`batter_summary` accepts `batter`, `team`, `season`, and `venue`.
-`bowler_summary` accepts `bowler`, `team`, `season`, and `venue`.
+`batter_summary` accepts `batter`, `team`, `season`, `season_start`,
+`season_end`, and `venue`.
+`bowler_summary` accepts `bowler`, `team`, `season`, `season_start`,
+`season_end`, and `venue`.
 Unknown filter keys raise a `ValueError` instead of being silently ignored.
 
 ### Threshold guidance

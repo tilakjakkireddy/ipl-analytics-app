@@ -56,6 +56,13 @@ PREVIEW_BATTER_MIN_BALLS = 60       # season balls to count as a batting option
 PREVIEW_BOWLING_OPTION_MIN_BALLS = 60  # season legal balls to count as a bowler
 PREVIEW_TOP_MATCHUPS = 5            # matchups shown per direction
 
+# Squad pool window: the XI is picked from the latest two seasons so a player
+# who missed the newest season through injury is not dropped automatically.
+# Weights are indexed by season offset (0 = latest season, 1 = prior season).
+# The latest season always carries the larger weight.
+PREVIEW_POOL_SEASONS = 2
+PREVIEW_SEASON_WEIGHTS = {0: 1.0, 1: 0.6}
+
 # Role classification (career balls).
 ROLE_ALL_ROUNDER_BALLS = 300
 ROLE_ALL_ROUNDER_RATIO = 0.4   # smaller volume must be >= 40% of the larger
@@ -75,6 +82,27 @@ RELIABILITY_PHASE_BALLS = 30
 ADVANTAGE_RATE_DELTA_PCT = 10.0
 ADVANTAGE_DOMINANCE_DISMISSALS = 3
 ADVANTAGE_MATCHUP_SR_MULTIPLIER = 1.25
+
+# Home grounds used by the Team Analysis page. A match is "home" when the
+# venue city is listed for that franchise, otherwise it is away or neutral.
+# Multiple cities cover teams that use a second home ground.
+IPL_HOME_CITIES = {
+    "Chennai Super Kings": ("Chennai",),
+    "Deccan Chargers": ("Hyderabad",),
+    "Delhi Capitals": ("Delhi",),
+    "Gujarat Lions": ("Rajkot",),
+    "Gujarat Titans": ("Ahmedabad",),
+    "Kochi Tuskers Kerala": ("Kochi",),
+    "Kolkata Knight Riders": ("Kolkata",),
+    "Lucknow Super Giants": ("Lucknow",),
+    "Mumbai Indians": ("Mumbai", "Navi Mumbai"),
+    "Punjab Kings": ("Mohali", "Chandigarh", "New Chandigarh", "Dharamsala"),
+    "Pune Warriors": ("Pune",),
+    "Rajasthan Royals": ("Jaipur", "Guwahati"),
+    "Rising Pune Supergiant": ("Pune",),
+    "Royal Challengers Bengaluru": ("Bangalore", "Bengaluru"),
+    "Sunrisers Hyderabad": ("Hyderabad",),
+}
 
 DOCS_DIR = PROJECT_ROOT / "docs"
 EXPLORATION_DOC = DOCS_DIR / "data_exploration.md"

@@ -277,10 +277,30 @@ def player_role(player: str) -> str:
     )
 
 
+def _pool_seasons(season: int) -> list[int]:
+    """Return the seasons used to build the automatic squad pool."""
+    count = max(1, int(config.PREVIEW_POOL_SEASONS))
+    return [season - offset for offset in range(count)]
+
+
+def _season_weight(season: int, latest_season: int) -> float:
+    """Return the ranking weight for one season (latest season is highest)."""
+    offset = latest_season - season
+    return float(config.PREVIEW_SEASON_WEIGHTS.get(offset, 0.0))
+
+
 def _auto_pool(team_id: int, season: int) -> pd.DataFrame:
-    """Build the automatic squad pool from the latest season."""
+    """Build the automatic squad pool from the configured season window.
+
+    The pool starts with players from the latest season and the season before
+    it. Ranking weight is multiplied by ``PREVIEW_SEASON_WEIGHTS`` so recent
+    appearances count more, while a player who missed a season can still make
+    the squad. Displayed totals are summed across the window.
+    """
+    seasons = _pool_seasons(season)
+    placeholders = ",".join("?" for _ in seasons)
     frame = _query(
-        """
+        f"""
         SELECT
             s.player_id,
             p.player_name AS player,
@@ -304,34 +324,83 @@ def _auto_pool(team_id: int, season: int) -> pd.DataFrame:
         FROM agg_player_season s
         JOIN players p ON p.player_id = s.player_id
         JOIN agg_player_career c ON c.player_id = s.player_id
-        WHERE s.team_id = ? AND s.season_year = ?
+        WHERE s.team_id = ? AND s.season_year IN ({placeholders})
         """,
-        (team_id, season),
+        [team_id, *seasons],
     )
     if frame.empty:
         return frame
 
+    # Weighted matches feed the XI ranking; the other totals are displayed as
+    # a combined last-two-season record.
+    frame["season_weight"] = [
+        _season_weight(int(value), season) for value in frame["season_year"]
+    ]
+    frame["weighted_matches"] = frame["matches"] * frame["season_weight"]
+    frame["position_weight"] = (
+        frame["batting_position"].fillna(0)
+        * frame["matches"]
+        * frame["season_weight"]
+    )
+    frame["position_den"] = (
+        frame["batting_position"].notna().astype(int)
+        * frame["matches"]
+        * frame["season_weight"]
+    )
+
+    summed = frame.groupby(["player_id", "player"], as_index=False).agg(
+        team_id=("team_id", "first"),
+        matches=("matches", "sum"),
+        innings_batted=("innings_batted", "sum"),
+        innings_bowled=("innings_bowled", "sum"),
+        runs=("runs", "sum"),
+        balls_faced=("balls_faced", "sum"),
+        dismissals=("dismissals", "sum"),
+        boundaries=("boundaries", "sum"),
+        sixes=("sixes", "sum"),
+        legal_balls=("legal_balls", "sum"),
+        runs_conceded=("runs_conceded", "sum"),
+        wickets=("wickets", "sum"),
+        weighted_matches=("weighted_matches", "sum"),
+        position_weight=("position_weight", "sum"),
+        position_den=("position_den", "sum"),
+        career_balls_faced=("career_balls_faced", "first"),
+        career_legal_balls=("career_legal_balls", "first"),
+        career_batting_position=("career_batting_position", "first"),
+    )
+    summed["batting_position"] = (
+        summed["position_weight"]
+        / summed["position_den"].where(summed["position_den"] > 0)
+    )
+    summed = summed.drop(columns=["position_weight", "position_den"])
+    summed["season_year"] = season
+
     last_five = _last_five_counts(_team_last_five(team_id, season))
-    frame["last_five_matches"] = frame["player_id"].map(last_five).fillna(0).astype(int)
-    frame["role"] = [
+    summed["last_five_matches"] = (
+        summed["player_id"].map(last_five).fillna(0).astype(int)
+    )
+    summed["role"] = [
         _classify_role(
             _as_int(balls), _as_int(legal), _as_float(position)
         )
         for balls, legal, position in zip(
-            frame["career_balls_faced"],
-            frame["career_legal_balls"],
-            frame["career_batting_position"],
+            summed["career_balls_faced"],
+            summed["career_legal_balls"],
+            summed["career_batting_position"],
         )
     ]
-    return _add_pool_flags(frame)
+    return _add_pool_flags(summed)
 
 
 def _add_pool_flags(frame: pd.DataFrame) -> pd.DataFrame:
     """Add ranking weight and batting/bowling option flags to a pool."""
     pool = frame.copy()
-    pool["weight"] = (
-        pool["matches"] + config.PREVIEW_LAST_FIVE_BONUS * pool["last_five_matches"]
+    weight_base = (
+        pool["weighted_matches"] if "weighted_matches" in pool.columns else pool["matches"]
     )
+    pool["weight"] = weight_base + config.PREVIEW_LAST_FIVE_BONUS * pool[
+        "last_five_matches"
+    ]
     pool["is_batting_option"] = (
         pool["role"].isin(["batter", "all-rounder"])
         | (pool["balls_faced"] >= config.PREVIEW_BATTER_MIN_BALLS)
@@ -368,6 +437,7 @@ def _empty_pool() -> pd.DataFrame:
             "career_batting_position",
             "last_five_matches",
             "role",
+            "weighted_matches",
             "weight",
             "is_batting_option",
             "is_bowling_option",
@@ -484,6 +554,7 @@ def _override_pool(
         rows.append(row)
 
     pool = pd.DataFrame(rows)
+    pool["weighted_matches"] = pool["matches"]
     pool["role"] = [
         _classify_role(
             _as_int(balls), _as_int(legal), _as_float(position)
@@ -1017,6 +1088,16 @@ def matchup_matrix(
         for balls in combined["balls"]
     ]
     return combined[MATCHUP_COLUMNS]
+
+
+def key_matchups(
+    xi_a: pd.DataFrame | Sequence[str],
+    xi_b: pd.DataFrame | Sequence[str],
+    n: int | None = None,
+) -> pd.DataFrame:
+    """Return the most decisive matchups in both XI directions."""
+    matchups = matchup_matrix(xi_a, xi_b)
+    return _top_matchups(matchups, config.PREVIEW_TOP_MATCHUPS if n is None else n)
 
 
 # ---------------------------------------------------------------------------
@@ -1581,12 +1662,19 @@ def _recent_results(team_id: int, limit: int = 5) -> pd.DataFrame:
 
 
 def _top_matchups(matchups: pd.DataFrame, n: int) -> pd.DataFrame:
-    """Return the n most decisive matchups in each direction."""
+    """Return the n most decisive matchups in each direction.
+
+    Pairs with real ball-by-ball history are preferred. If a direction has no
+    history at all, the zero-ball pairs are kept so the UI can show a clear
+    "no data" row instead of an empty section.
+    """
     if matchups.empty:
         return matchups
     frames = []
     for _, group in matchups.groupby("direction", sort=False):
-        ranked = group.sort_values(
+        with_history = group[group["balls"] > 0]
+        candidates = with_history if not with_history.empty else group
+        ranked = candidates.sort_values(
             ["dismissals", "balls", "runs"], ascending=False
         ).head(n)
         frames.append(ranked)
@@ -1641,6 +1729,7 @@ __all__ = [
     "NO_DATA",
     "RELIABLE",
     "active_teams",
+    "key_matchups",
     "likely_xi",
     "matchup_matrix",
     "phase_profile",

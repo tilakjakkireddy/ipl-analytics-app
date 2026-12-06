@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 import pandas as pd
 
 from src.cleaning_rules import NON_BOWLER_DISMISSALS
-from src.config import APP_DATA_PATH
+from src.config import APP_DATA_PATH, IPL_HOME_CITIES
 
 PHASES = ("powerplay", "middle", "death")
 
@@ -150,7 +150,14 @@ def _filter_sql(
     if not filters:
         return "", []
 
-    allowed = {player_key, "team", "season", "venue"}
+    allowed = {
+        player_key,
+        "team",
+        "season",
+        "season_start",
+        "season_end",
+        "venue",
+    }
     unknown = set(filters) - allowed
     if unknown:
         raise ValueError(
@@ -169,6 +176,12 @@ def _filter_sql(
     if "season" in filters:
         clauses.append("m.season_year = ?")
         params.append(filters["season"])
+    if "season_start" in filters:
+        clauses.append("m.season_year >= ?")
+        params.append(filters["season_start"])
+    if "season_end" in filters:
+        clauses.append("m.season_year <= ?")
+        params.append(filters["season_end"])
     if "venue" in filters:
         clauses.append("v.venue = ?")
         params.append(filters["venue"])
@@ -177,12 +190,89 @@ def _filter_sql(
 
 
 # ---------------------------------------------------------------------------
+# Metadata and filter options
+# ---------------------------------------------------------------------------
+
+
+def seasons() -> pd.DataFrame:
+    """Return every season with its match count."""
+    return _query(
+        """
+        SELECT season_year, COUNT(*) AS matches
+        FROM matches
+        GROUP BY season_year
+        ORDER BY season_year
+        """
+    )
+
+
+def teams() -> pd.DataFrame:
+    """Return every franchise in the database."""
+    return _query("SELECT team_id, team_name AS team FROM teams ORDER BY team_name")
+
+
+def venues() -> pd.DataFrame:
+    """Return every venue with its city and match count."""
+    return _query(
+        """
+        SELECT v.venue, v.city, COUNT(m.match_id) AS matches
+        FROM venues v
+        LEFT JOIN matches m ON m.venue_id = v.venue_id
+        GROUP BY v.venue_id, v.venue, v.city
+        ORDER BY matches DESC, v.venue
+        """
+    )
+
+
+def player_directory() -> pd.DataFrame:
+    """Return every player name with career matches, for search boxes."""
+    return _query(
+        """
+        SELECT p.player_name AS player, c.matches
+        FROM players p
+        LEFT JOIN agg_player_career c ON c.player_id = p.player_id
+        ORDER BY p.player_name
+        """
+    )
+
+
+def data_freshness() -> dict[str, object]:
+    """Return database coverage and the file modification time."""
+    summary = _query(
+        """
+        SELECT
+            MIN(date) AS first_match,
+            MAX(date) AS last_match,
+            MAX(season_year) AS latest_season,
+            COUNT(*) AS matches
+        FROM matches
+        """
+    )
+    deliveries = _query("SELECT COUNT(*) AS deliveries FROM deliveries")
+    row = summary.iloc[0]
+    modified = pd.Timestamp.fromtimestamp(APP_DATA_PATH.stat().st_mtime)
+    return {
+        "first_match": row["first_match"],
+        "last_match": row["last_match"],
+        "latest_season": int(row["latest_season"]),
+        "matches": int(row["matches"]),
+        "deliveries": int(deliveries.iloc[0]["deliveries"]),
+        "database_modified": modified,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Team and match metrics
 # ---------------------------------------------------------------------------
 
 
-def team_summary(season: int | None = None, min_matches: int = 0) -> pd.DataFrame:
-    """Win/loss record for every franchise, optionally for one season.
+def team_summary(
+    season: int | None = None,
+    min_matches: int = 0,
+    season_start: int | None = None,
+    season_end: int | None = None,
+) -> pd.DataFrame:
+    """Win/loss record for every franchise, optionally for one season or a range.
 
     Win percentage excludes no-result matches from the denominator. Tied
     matches decided by a super over count as normal wins and losses.
@@ -216,14 +306,31 @@ def team_summary(season: int | None = None, min_matches: int = 0) -> pd.DataFram
     FROM team_matches tm
     JOIN teams t ON t.team_id = tm.team_id
     WHERE (? IS NULL OR tm.season_year = ?)
+      AND (? IS NULL OR tm.season_year >= ?)
+      AND (? IS NULL OR tm.season_year <= ?)
     GROUP BY t.team_id, t.team_name
     HAVING decided_matches >= ?
     ORDER BY win_pct DESC, wins DESC
     """
-    return _query(sql, (season, season, min_matches))
+    return _query(
+        sql,
+        (
+            season,
+            season,
+            season_start,
+            season_start,
+            season_end,
+            season_end,
+            min_matches,
+        ),
+    )
 
 
-def toss_impact(season: int | None = None) -> pd.DataFrame:
+def toss_impact(
+    season: int | None = None,
+    season_start: int | None = None,
+    season_end: int | None = None,
+) -> pd.DataFrame:
     """How often the toss winner also wins, split by bat/field decision."""
     sql = """
     SELECT
@@ -238,10 +345,73 @@ def toss_impact(season: int | None = None) -> pd.DataFrame:
     FROM matches
     WHERE result_type <> 'no_result'
       AND (? IS NULL OR season_year = ?)
+      AND (? IS NULL OR season_year >= ?)
+      AND (? IS NULL OR season_year <= ?)
     GROUP BY toss_decision
     ORDER BY toss_winner_win_pct DESC
     """
-    return _query(sql, (season, season))
+    return _query(
+        sql,
+        (season, season, season_start, season_start, season_end, season_end),
+    )
+
+
+def home_away_summary(
+    team: str,
+    season_start: int | None = None,
+    season_end: int | None = None,
+) -> pd.DataFrame:
+    """Win percentage at home grounds versus away or neutral venues.
+
+    Home grounds come from ``config.IPL_HOME_CITIES``. The split is a simple
+    city match, so it is documented as an approximation rather than an official
+    home-fixture list.
+    """
+    team_id = _resolve_team(team)
+    home_cities = IPL_HOME_CITIES.get(team, ())
+    city_clause = "0"
+    city_params: list[object] = []
+    if home_cities:
+        city_clause = "m.city IN (" + ",".join("?" for _ in home_cities) + ")"
+        city_params = list(home_cities)
+
+    sql = f"""
+    WITH team_matches AS (
+        SELECT
+            m.match_id,
+            m.winner_id,
+            CASE WHEN {city_clause} THEN 1 ELSE 0 END AS is_home
+        FROM matches m
+        WHERE (m.team1_id = ? OR m.team2_id = ?)
+          AND m.result_type <> 'no_result'
+          AND (? IS NULL OR m.season_year >= ?)
+          AND (? IS NULL OR m.season_year <= ?)
+    )
+    SELECT
+        CASE WHEN is_home = 1 THEN 'Home' ELSE 'Away / neutral' END AS split,
+        COUNT(*) AS decided_matches,
+        SUM(CASE WHEN winner_id = ? THEN 1 ELSE 0 END) AS wins,
+        ROUND(
+            100.0 * SUM(CASE WHEN winner_id = ? THEN 1 ELSE 0 END)
+            / NULLIF(COUNT(*), 0),
+            2
+        ) AS win_pct
+    FROM team_matches
+    GROUP BY split
+    ORDER BY split DESC
+    """
+    params = [
+        *city_params,
+        team_id,
+        team_id,
+        season_start,
+        season_start,
+        season_end,
+        season_end,
+        team_id,
+        team_id,
+    ]
+    return _query(sql, params)
 
 
 def venue_summary(venue: str | None = None, min_matches: int = 0) -> pd.DataFrame:
@@ -307,6 +477,29 @@ def venue_summary(venue: str | None = None, min_matches: int = 0) -> pd.DataFram
     ORDER BY vs.avg_first_innings DESC
     """
     return _query(sql, (venue, venue, min_matches))
+
+
+def venue_toss_impact(venue: str) -> pd.DataFrame:
+    """Toss-decision win rates at one venue."""
+    venue_id = _resolve_venue(venue)
+    return _query(
+        """
+        SELECT
+            toss_decision,
+            COUNT(*) AS decided_matches,
+            SUM(CASE WHEN winner_id = toss_winner_id THEN 1 ELSE 0 END) AS toss_winner_wins,
+            ROUND(
+                100.0 * SUM(CASE WHEN winner_id = toss_winner_id THEN 1 ELSE 0 END)
+                / NULLIF(COUNT(*), 0),
+                2
+            ) AS toss_winner_win_pct
+        FROM matches
+        WHERE venue_id = ? AND result_type <> 'no_result'
+        GROUP BY toss_decision
+        ORDER BY decided_matches DESC
+        """,
+        (venue_id,),
+    )
 
 
 def hyderabad_summary() -> pd.DataFrame:
@@ -495,19 +688,30 @@ def bowler_summary(
     return _query(sql, (*params, min_balls))
 
 
-def phase_stats(player: str, role: str = "batter") -> pd.DataFrame:
+def phase_stats(
+    player: str,
+    role: str = "batter",
+    season_start: int | None = None,
+    season_end: int | None = None,
+) -> pd.DataFrame:
     """Batting or bowling statistics split into the three match phases.
 
     Powerplay = overs 1-6, middle = 7-15, death = 16-20. Super-over deliveries
-    are included and fall into the powerplay phase.
+    are included and fall into the powerplay phase. Optional season bounds let
+    the app apply its sidebar range without duplicating the phase SQL.
     """
     if role not in {"batter", "bowler"}:
         raise ValueError("role must be 'batter' or 'bowler'")
 
     _resolve_player(player)
 
+    range_clause = """
+        AND (? IS NULL OR m.season_year >= ?)
+        AND (? IS NULL OR m.season_year <= ?)
+    """
+
     if role == "batter":
-        sql = """
+        sql = f"""
         WITH phases(phase, phase_order) AS (
             VALUES ('powerplay', 1), ('middle', 2), ('death', 3)
         ),
@@ -525,7 +729,9 @@ def phase_stats(player: str, role: str = "batter") -> pd.DataFrame:
                 SUM(CASE WHEN d.is_boundary = 1 THEN d.runs_off_bat ELSE 0 END) AS boundary_runs
             FROM deliveries d
             JOIN players p ON p.player_id = d.batter_id
+            JOIN matches m ON m.match_id = d.match_id
             WHERE p.player_name COLLATE NOCASE = ?
+            {range_clause}
             GROUP BY phase
         )
         SELECT
@@ -567,8 +773,10 @@ def phase_stats(player: str, role: str = "batter") -> pd.DataFrame:
                 SUM(d.is_dot_ball) AS dot_balls
             FROM deliveries d
             JOIN players p ON p.player_id = d.bowler_id
+            JOIN matches m ON m.match_id = d.match_id
             LEFT JOIN wicket_types wt ON wt.wicket_type_id = d.wicket_type_id
             WHERE p.player_name COLLATE NOCASE = ?
+            {range_clause}
             GROUP BY phase
         )
         SELECT
@@ -584,7 +792,9 @@ def phase_stats(player: str, role: str = "batter") -> pd.DataFrame:
         LEFT JOIN stats s ON s.phase = ph.phase
         ORDER BY ph.phase_order
         """
-    return _query(sql, (player,))
+    return _query(
+        sql, (player, season_start, season_start, season_end, season_end)
+    )
 
 
 def player_compare(p1: str, p2: str) -> pd.DataFrame:
@@ -649,6 +859,134 @@ def player_compare(p1: str, p2: str) -> pd.DataFrame:
             )
 
     return pd.DataFrame(rows, columns=columns)
+
+
+def player_season_summary(player: str) -> pd.DataFrame:
+    """Return one player's batting and bowling totals for every season."""
+    _resolve_player(player)
+    frame = _query(
+        """
+        SELECT
+            s.season_year,
+            SUM(s.matches) AS matches,
+            SUM(s.innings_batted) AS innings_batted,
+            SUM(s.runs) AS runs,
+            SUM(s.balls_faced) AS balls_faced,
+            SUM(s.dismissals) AS dismissals,
+            SUM(s.boundaries) AS boundaries,
+            SUM(s.sixes) AS sixes,
+            SUM(s.legal_balls) AS legal_balls,
+            SUM(s.runs_conceded) AS runs_conceded,
+            SUM(s.wickets) AS wickets
+        FROM agg_player_season s
+        JOIN players p ON p.player_id = s.player_id
+        WHERE p.player_name = ? COLLATE NOCASE
+        GROUP BY s.season_year
+        ORDER BY s.season_year
+        """,
+        (player,),
+    )
+    if frame.empty:
+        return frame
+    frame["strike_rate"] = [
+        strike_rate(runs, balls)
+        for runs, balls in zip(frame["runs"], frame["balls_faced"])
+    ]
+    frame["batting_average"] = [
+        batting_average(runs, dismissals)
+        for runs, dismissals in zip(frame["runs"], frame["dismissals"])
+    ]
+    frame["economy"] = [
+        economy(runs, balls)
+        for runs, balls in zip(frame["runs_conceded"], frame["legal_balls"])
+    ]
+    frame["bowling_average"] = [
+        bowling_average(runs, wickets)
+        for runs, wickets in zip(frame["runs_conceded"], frame["wickets"])
+    ]
+    return frame
+
+
+def team_phase_stats(
+    team: str,
+    season_start: int | None = None,
+    season_end: int | None = None,
+) -> pd.DataFrame:
+    """Return a team's batting and bowling totals in each match phase."""
+    team_id = _resolve_team(team)
+    sql = f"""
+    WITH phases(phase, phase_order) AS (
+        VALUES ('powerplay', 1), ('middle', 2), ('death', 3)
+    ),
+    batting AS (
+        SELECT
+            CASE
+                WHEN d.over_number <= 6 THEN 'powerplay'
+                WHEN d.over_number <= 15 THEN 'middle'
+                ELSE 'death'
+            END AS phase,
+            SUM(d.runs_off_bat) AS runs,
+            SUM(CASE WHEN d.is_wide = 0 THEN 1 ELSE 0 END) AS balls_faced,
+            SUM(CASE WHEN d.is_boundary = 1 THEN 1 ELSE 0 END) AS boundaries
+        FROM deliveries d
+        JOIN matches m ON m.match_id = d.match_id
+        WHERE d.batting_team_id = ?
+          AND (? IS NULL OR m.season_year >= ?)
+          AND (? IS NULL OR m.season_year <= ?)
+        GROUP BY phase
+    ),
+    bowling AS (
+        SELECT
+            CASE
+                WHEN d.over_number <= 6 THEN 'powerplay'
+                WHEN d.over_number <= 15 THEN 'middle'
+                ELSE 'death'
+            END AS phase,
+            SUM(d.is_legal_ball) AS legal_balls,
+            SUM(d.bowler_runs) AS runs_conceded,
+            SUM(
+                CASE
+                    WHEN d.is_wicket = 1
+                     AND wt.wicket_type NOT IN {NON_BOWLER_DISMISSALS}
+                    THEN 1 ELSE 0
+                END
+            ) AS wickets
+        FROM deliveries d
+        JOIN matches m ON m.match_id = d.match_id
+        LEFT JOIN wicket_types wt ON wt.wicket_type_id = d.wicket_type_id
+        WHERE d.bowling_team_id = ?
+          AND (? IS NULL OR m.season_year >= ?)
+          AND (? IS NULL OR m.season_year <= ?)
+        GROUP BY phase
+    )
+    SELECT
+        ph.phase,
+        COALESCE(b.runs, 0) AS batting_runs,
+        COALESCE(b.balls_faced, 0) AS batting_balls,
+        ROUND(100.0 * COALESCE(b.runs, 0) / NULLIF(b.balls_faced, 0), 2) AS batting_strike_rate,
+        COALESCE(b.boundaries, 0) AS batting_boundaries,
+        COALESCE(bo.legal_balls, 0) AS bowling_legal_balls,
+        COALESCE(bo.runs_conceded, 0) AS bowling_runs_conceded,
+        COALESCE(bo.wickets, 0) AS bowling_wickets,
+        ROUND(6.0 * COALESCE(bo.runs_conceded, 0) / NULLIF(bo.legal_balls, 0), 2) AS bowling_economy
+    FROM phases ph
+    LEFT JOIN batting b ON b.phase = ph.phase
+    LEFT JOIN bowling bo ON bo.phase = ph.phase
+    ORDER BY ph.phase_order
+    """
+    params = [
+        team_id,
+        season_start,
+        season_start,
+        season_end,
+        season_end,
+        team_id,
+        season_start,
+        season_start,
+        season_end,
+        season_end,
+    ]
+    return _query(sql, params)
 
 
 def batter_vs_bowler(batter: str, bowler: str) -> pd.DataFrame:
@@ -765,16 +1103,25 @@ __all__ = [
     "bowler_summary",
     "bowling_average",
     "bowling_strike_rate",
+    "data_freshness",
     "economy",
+    "home_away_summary",
     "hyderabad_summary",
     "percentage",
     "phase_stats",
     "player_compare",
+    "player_directory",
+    "player_season_summary",
     "safe_divide",
     "season_trend",
+    "seasons",
     "strike_rate",
+    "team_phase_stats",
     "team_summary",
+    "teams",
     "top_n",
     "toss_impact",
     "venue_summary",
+    "venue_toss_impact",
+    "venues",
 ]
