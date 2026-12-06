@@ -62,6 +62,9 @@ ALL_STADIUMS_LABEL = "All stadiums"
 # Team-at-venue reliability: matches needed before a venue split is reliable.
 RELIABILITY_TEAM_VENUE_MATCHES = 5
 
+# Head-to-head reliability: decided matches needed before the split is strong.
+RELIABILITY_HEAD_TO_HEAD_MATCHES = 5
+
 # XI selection: ranking weight and balance constraints.
 PREVIEW_LAST_FIVE_BONUS = 2.0       # extra weight per appearance in the last 5
 PREVIEW_MIN_BATTERS = 6             # players with a batting role

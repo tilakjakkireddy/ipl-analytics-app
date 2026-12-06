@@ -61,18 +61,68 @@ def _team_controls() -> tuple[str, str, str]:
     return team1, team2, venue
 
 
+def _h2h_counts(block: dict[str, object] | None) -> dict[str, int]:
+    """Return the head-to-head counts from a preview block, safely."""
+    summary = (block or {}).get("summary", {}) if isinstance(block, dict) else {}
+    return {
+        "matches": int(summary.get("matches") or 0),
+        "wins1": int(summary.get("wins_team1") or 0),
+        "wins2": int(summary.get("wins_team2") or 0),
+        "ties": int(summary.get("ties") or 0),
+        "super_over": int(summary.get("super_over") or 0),
+        "no_results": int(summary.get("no_results") or 0),
+    }
+
+
+def _h2h_sub(counts: dict[str, int], label: str) -> str:
+    """Build a compact head-to-head sub-line that never hides ties."""
+    parts = [f"{counts['matches']} matches"]
+    if counts["super_over"]:
+        parts.append(f"{counts['super_over']} super over")
+    if counts["ties"]:
+        parts.append(f"{counts['ties']} tie")
+    if counts["no_results"]:
+        parts.append(f"{counts['no_results']} no result")
+    return f"{label} · " + " · ".join(parts)
+
+
+def _render_recent_form(result: dict[str, object], team1: str, team2: str) -> None:
+    """Render recent form, clearly labelled as overall rather than at-venue."""
+    st.markdown("#### Recent form")
+    st.caption("Overall · last 5 matches across all venues (not venue-specific)")
+    form = result.get("recent_form", {})
+    col1, col2 = st.columns(2)
+    with col1:
+        components.recent_form_block(
+            team1, form.get(team1, pd.DataFrame()), theme.team_color(team1)
+        )
+    with col2:
+        components.recent_form_block(
+            team2, form.get(team2, pd.DataFrame()), theme.team_color(team2)
+        )
+
+
 def _render_top_strip(result: dict[str, object], team1: str, team2: str) -> None:
-    """Render head-to-head, venue, toss, and recent-form facts."""
-    h2h = result.get("head_to_head", {}).get("summary", {})
+    """Render head-to-head, venue, toss, and recent-form facts.
+
+    Venue-specific numbers are labelled "at <venue>" or "at this venue".
+    Career/overall numbers are labelled "overall" so the two are never mixed.
+    """
+    overall = result.get("head_to_head_overall") or result.get("head_to_head") or {}
+    at_venue = result.get("head_to_head_at_venue")
     venue = result.get("venue_stats", {})
     toss = result.get("toss_trend", pd.DataFrame())
     all_stadiums = bool(result.get("all_stadiums"))
     breakdown = result.get("venue_breakdown", pd.DataFrame())
+    venue_name = str(result.get("venue") or "this venue")
+    overall_counts = _h2h_counts(overall)
 
-    wins1 = int(h2h.get("wins_team1") or 0)
-    wins2 = int(h2h.get("wins_team2") or 0)
-    matches = int(h2h.get("matches") or 0)
-    no_results = int(h2h.get("no_results") or 0)
+    overall_card = {
+        "label": "Overall head-to-head",
+        "value": f"{overall_counts['wins1']} – {overall_counts['wins2']}",
+        "sub": _h2h_sub(overall_counts, "All venues"),
+        "accent": theme.team_color(team1),
+    }
 
     if all_stadiums:
         venues_covered = (
@@ -81,13 +131,7 @@ def _render_top_strip(result: dict[str, object], team1: str, team2: str) -> None
             else 0
         )
         cards = [
-            {
-                "label": "Head-to-head",
-                "value": f"{wins1} – {wins2}",
-                "sub": f"{team1} vs {team2} · {matches} matches"
-                + (f" · {no_results} no result" if no_results else ""),
-                "accent": theme.team_color(team1),
-            },
+            overall_card,
             {
                 "label": "Venue",
                 "value": ALL_STADIUMS_LABEL,
@@ -108,19 +152,49 @@ def _render_top_strip(result: dict[str, object], team1: str, team2: str) -> None
             },
         ]
         theme.stat_grid(cards, columns=4)
-        st.markdown("#### Recent form")
-        form = result.get("recent_form", {})
-        col1, col2 = st.columns(2)
-        with col1:
-            components.recent_form_block(
-                team1, form.get(team1, pd.DataFrame()), theme.team_color(team1)
-            )
-        with col2:
-            components.recent_form_block(
-                team2, form.get(team2, pd.DataFrame()), theme.team_color(team2)
-            )
+        _render_recent_form(result, team1, team2)
         _render_venue_breakdown(breakdown, team1, team2)
         return
+
+    venue_counts = _h2h_counts(at_venue)
+    venue_has_matches = bool(at_venue and at_venue.get("has_matches"))
+    if venue_has_matches:
+        venue_card = {
+            "label": f"Head-to-head at {venue_name}",
+            "value": f"{venue_counts['wins1']} – {venue_counts['wins2']}",
+            "sub": _h2h_sub(venue_counts, "At this venue"),
+            "accent": theme.team_color(team2),
+        }
+    else:
+        # No pair history here: show a clear message, not 0-0 as if it were data.
+        venue_card = {
+            "label": f"Head-to-head at {venue_name}",
+            "value": "No matches",
+            "sub": f"{team1} and {team2} have not met here",
+            "accent": "#64748B",
+        }
+
+    h2h_cols = st.columns([1.55, 1])
+    with h2h_cols[0]:
+        theme.render_metric_card(
+            venue_card["label"],
+            str(venue_card["value"]),
+            str(venue_card["sub"]),
+            str(venue_card["accent"]),
+        )
+    with h2h_cols[1]:
+        theme.render_metric_card(
+            overall_card["label"],
+            str(overall_card["value"]),
+            str(overall_card["sub"]),
+            str(overall_card["accent"]),
+        )
+
+    if not venue_has_matches:
+        theme.notice(
+            f"No matches between {team1} and {team2} at {venue_name}. "
+            "Showing the overall head-to-head instead."
+        )
 
     toss_value = "No data"
     toss_sub = "No decided matches at this venue"
@@ -131,24 +205,17 @@ def _render_top_strip(result: dict[str, object], team1: str, team2: str) -> None
             f"Toss winner wins · {int(top['decided_matches'])} decided matches"
         )
 
-    cards = [
-        {
-            "label": "Head-to-head",
-            "value": f"{wins1} – {wins2}",
-            "sub": f"{team1} vs {team2} · {matches} matches"
-            + (f" · {no_results} no result" if no_results else ""),
-            "accent": theme.team_color(team1),
-        },
+    venue_cards = [
         {
             "label": "Venue avg 1st innings",
             "value": components.fmt(venue.get("avg_first_innings"), 1),
-            "sub": f"2nd innings {components.fmt(venue.get('avg_second_innings'), 1)}",
+            "sub": f"At this venue · 2nd innings {components.fmt(venue.get('avg_second_innings'), 1)}",
             "accent": "#2563EB",
         },
         {
             "label": "Chase win %",
             "value": components.fmt(venue.get("chase_win_pct"), 1, "%"),
-            "sub": f"{int(venue.get('chases') or 0)} chases at this venue",
+            "sub": f"At this venue · {int(venue.get('chases') or 0)} chases",
             "accent": "#16A34A",
         },
         {
@@ -158,19 +225,9 @@ def _render_top_strip(result: dict[str, object], team1: str, team2: str) -> None
             "accent": "#F59E0B",
         },
     ]
-    theme.stat_grid(cards, columns=4)
+    theme.stat_grid(venue_cards, columns=3)
 
-    st.markdown("#### Recent form")
-    form = result.get("recent_form", {})
-    col1, col2 = st.columns(2)
-    with col1:
-        components.recent_form_block(
-            team1, form.get(team1, pd.DataFrame()), theme.team_color(team1)
-        )
-    with col2:
-        components.recent_form_block(
-            team2, form.get(team2, pd.DataFrame()), theme.team_color(team2)
-        )
+    _render_recent_form(result, team1, team2)
 
 
 def _render_venue_breakdown(
@@ -274,7 +331,7 @@ def _xi_selector(
 
     theme.team_header(
         team,
-        f"Likely XI · season {season} · pool {len(pool) if isinstance(pool, pd.DataFrame) else 0} players",
+        f"Likely XI · season {season} · pool {len(pool) if isinstance(pool, pd.DataFrame) else 0} players (all venues)",
     )
     if isinstance(pool, pd.DataFrame) and pool.empty:
         message = xi_result.get("message") or "No squad data available."
@@ -335,6 +392,9 @@ def _render_matchups(
 ) -> None:
     """Render the top batter-vs-bowler pairs and a full matchup dashboard."""
     st.markdown("## Key matchups")
+    st.caption(
+        "Career batter-vs-bowler record across all venues · not venue-specific"
+    )
     if not selected1 or not selected2:
         components.friendly_empty("Select at least one player from each side to build matchups.")
         return

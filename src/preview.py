@@ -1584,37 +1584,86 @@ def player_card(
 # ---------------------------------------------------------------------------
 
 
-def _head_to_head(team1_id: int, team2_id: int) -> dict[str, object]:
-    """Return overall and recent head-to-head results."""
+def _head_to_head(
+    team1_id: int, team2_id: int, venue_id: int | None = None
+) -> dict[str, object]:
+    """Return a head-to-head record, optionally limited to one venue.
+
+    ``wins_team1`` and ``wins_team2`` include super-over wins, because the
+    super over decides the match. ``ties`` counts only matches with no winner
+    at all, and ``super_over`` reports how many wins came from a super over.
+    ``wins + ties + no_results = matches`` always holds. Reliability uses
+    decided matches so a small venue sample is never treated as strong.
+    """
+    venue_clause = " AND venue_id = ?" if venue_id is not None else ""
+    params: list[object] = [
+        team1_id,
+        team2_id,
+        team1_id,
+        team2_id,
+        team2_id,
+        team1_id,
+    ]
+    if venue_id is not None:
+        params.append(venue_id)
+
     summary = _query(
-        """
+        f"""
         SELECT
             COUNT(*) AS matches,
             SUM(CASE WHEN result_type = 'no_result' THEN 1 ELSE 0 END) AS no_results,
+            SUM(CASE WHEN result_type = 'tie' THEN 1 ELSE 0 END) AS ties,
             SUM(CASE WHEN result_type = 'tie_so' THEN 1 ELSE 0 END) AS super_over,
             SUM(CASE WHEN winner_id = ? THEN 1 ELSE 0 END) AS wins_team1,
             SUM(CASE WHEN winner_id = ? THEN 1 ELSE 0 END) AS wins_team2
         FROM matches
-        WHERE (team1_id = ? AND team2_id = ?)
-           OR (team1_id = ? AND team2_id = ?)
+        WHERE (
+                (team1_id = ? AND team2_id = ?)
+             OR (team1_id = ? AND team2_id = ?)
+        ){venue_clause}
         """,
-        (team1_id, team2_id, team1_id, team2_id, team2_id, team1_id),
+        tuple(params),
     )
     recent = _query(
-        """
-        SELECT date, team1_id, team2_id, winner_id, result_type,
+        f"""
+        SELECT date, venue_id, team1_id, team2_id, winner_id, result_type,
                margin_type, result_margin
         FROM matches
-        WHERE (team1_id = ? AND team2_id = ?)
-           OR (team1_id = ? AND team2_id = ?)
+        WHERE (
+                (team1_id = ? AND team2_id = ?)
+             OR (team1_id = ? AND team2_id = ?)
+        ){venue_clause}
         ORDER BY date DESC, match_id DESC
         LIMIT 5
         """,
-        (team1_id, team2_id, team2_id, team1_id),
+        (
+            team1_id,
+            team2_id,
+            team2_id,
+            team1_id,
+            *((venue_id,) if venue_id is not None else ()),
+        ),
+    )
+
+    row = {} if summary.empty else summary.iloc[0].to_dict()
+    wins1 = int(row.get("wins_team1") or 0)
+    wins2 = int(row.get("wins_team2") or 0)
+    decided = wins1 + wins2
+    row["decided_matches"] = decided
+    row["win_pct_team1"] = (
+        round(100.0 * wins1 / decided, 2) if decided else None
+    )
+    row["win_pct_team2"] = (
+        round(100.0 * wins2 / decided, 2) if decided else None
     )
     return {
-        "summary": {} if summary.empty else summary.iloc[0].to_dict(),
+        "summary": row,
         "recent": recent,
+        "reliability": reliability_tag(
+            decided, config.RELIABILITY_HEAD_TO_HEAD_MATCHES
+        ),
+        "venue_id": venue_id,
+        "has_matches": int(row.get("matches") or 0) > 0,
     }
 
 
@@ -1847,13 +1896,20 @@ def team_preview(team1: str, team2: str, venue: str | None = None) -> dict[str, 
     xi2 = likely_xi(team2)["xi"]
     matchups = matchup_matrix(xi1, xi2)
     venue_name = config.ALL_STADIUMS_LABEL if all_stadiums else (_venue_name(venue_id) or venue)
+    overall_h2h = _head_to_head(team1_id, team2_id)
+    at_venue_h2h = (
+        None if all_stadiums else _head_to_head(team1_id, team2_id, venue_id)
+    )
 
     return {
         "team1": team1,
         "team2": team2,
         "venue": venue_name,
         "all_stadiums": all_stadiums,
-        "head_to_head": _head_to_head(team1_id, team2_id),
+        # `head_to_head` is kept as an overall alias for older callers.
+        "head_to_head": overall_h2h,
+        "head_to_head_overall": overall_h2h,
+        "head_to_head_at_venue": at_venue_h2h,
         "venue_stats": {} if all_stadiums else _venue_stats(venue_id),
         "toss_trend": (
             pd.DataFrame(columns=["toss_decision", "decided_matches"])

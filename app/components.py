@@ -698,7 +698,7 @@ def render_player_card(card: dict[str, object], accent: str | None = None) -> No
             )
             + f"<div class='ipl-player-meta'>{theme.reliability_badge(badge)}"
             f"<span class='chip neutral'>Role: {html.escape(role)}</span>"
-            f"<span class='chip neutral'>Season "
+            f"<span class='chip neutral'>Overall season "
             f"{int_fmt(card.get('season', {}).get('matches') if isinstance(card.get('season'), dict) else 0)} matches</span>"
             "</div></div></div>",
             unsafe_allow_html=True,
@@ -740,7 +740,7 @@ def render_player_card(card: dict[str, object], accent: str | None = None) -> No
                     unsafe_allow_html=True,
                 )
             else:
-                st.caption(f"At {card.get('venue', 'venue')}")
+                st.caption(f"At {card.get('venue', 'venue')} · this venue")
                 if isinstance(venue, dict):
                     vb = venue.get("batting", {})
                     vbowl = venue.get("bowling", {})
@@ -755,7 +755,7 @@ def render_player_card(card: dict[str, object], accent: str | None = None) -> No
                         unsafe_allow_html=True,
                     )
         with right:
-            st.caption(f"Versus {card.get('opponent', 'opponent')}")
+            st.caption(f"Versus {card.get('opponent', 'opponent')} · career, all venues")
             if isinstance(vs_team, dict):
                 tb = vs_team.get("batting", {})
                 tbowl = vs_team.get("bowling", {})
@@ -770,10 +770,10 @@ def render_player_card(card: dict[str, object], accent: str | None = None) -> No
                     unsafe_allow_html=True,
                 )
 
-        st.markdown("#### Form (last 5 matches)")
+        st.markdown("#### Form · last 5 matches overall (all venues)")
         _render_form_chart(card, accent)
 
-        st.markdown("#### Phase profile")
+        st.markdown("#### Phase profile · career, all venues")
         _render_phase_table(card)
 
         advantages = card.get("advantages", [])

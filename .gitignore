@@ -33,3 +33,6 @@ data/players/cache/
 
 # Streamlit secrets
 .streamlit/secrets.toml
+
+# Local source photos (large originals); resized copies live in app/static/players
+data/players/images/

@@ -1,4 +1,4 @@
-# IPL Metrics Definitions
+﻿# IPL Metrics Definitions
 
 > All metrics are implemented in `src/metrics.py` and read from the compact app
 > database `data/app/ipl_app.db`. The notebook and Streamlit app should call
@@ -139,3 +139,31 @@ stadium-by-stadium table (`team_venue_breakdown`). Venue-only rules such as
 selected". No venue average, chase rate, or toss trend is invented for the
 all-stadiums scope. `team_venue_breakdown` uses decided matches for win % and
 tags a stadium split `Reliable` only at 5+ decided matches.
+
+## 11. Match Preview: venue-specific vs overall numbers
+
+| Number | Scope | UI label |
+| --- | --- | --- |
+| Head-to-head at the selected stadium | Venue-specific | "Head-to-head at <venue>" |
+| Overall head-to-head | Overall | "Overall head-to-head Â· All venues" |
+| Average first/second-innings score | Venue-specific | "At this venue" |
+| Chase win % and chase count | Venue-specific | "At this venue" |
+| Toss decision and toss-winner win % | Venue-specific | "Toss winner wins Â· <N> decided matches" |
+| Stadium-by-stadium team record (All stadiums) | Per stadium | "Stadium-by-stadium record" |
+| Recent form (last 5) | Overall | "Overall Â· last 5 matches across all venues" |
+| Likely XI and squad pool | Overall | "all venues" in the section subtitle |
+| Player batting/bowling at the venue | Venue-specific | "Strike rate at <venue>", "Economy at <venue>" |
+| Player career, vs opponent, recent form, phase | Overall | "career, all venues", "last 5 matches overall" |
+| Key batter-vs-bowler matchups | Overall | "Career batter-vs-bowler record across all venues" |
+
+When "All stadiums" is selected, venue-only numbers are not calculated and are
+shown as "not selected". The overall head-to-head and the stadium breakdown are
+still real data.
+
+### Head-to-head counting rule
+
+A super-over result (`tie_so`) counts as a **win** for the side that won the
+super over, because the super over decides the match. `ties` counts only matches
+with no winner at all, and a separate `super_over` count is shown so the tie is
+still visible. Therefore `wins_team1 + wins_team2 + ties + no_results = matches`.
+Win % uses matches with a winner; ties and no-result games are excluded.

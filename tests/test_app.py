@@ -91,16 +91,38 @@ def test_match_preview_defaults_to_all_stadiums(tmp_path: Path) -> None:
     assert len(app.expander) >= 22
     captions = " ".join(item.value for item in app.caption)
     assert "Win % counts decided matches only" in captions
+    markdown = " ".join(item.value for item in app.markdown)
+    assert "Overall head-to-head" in markdown
+    assert "Head-to-head at" not in markdown
 
 
 def test_match_preview_specific_venue_skips_breakdown(tmp_path: Path) -> None:
     app = _app_for("match_preview", tmp_path)
     app.run()
-    _selectbox_by_key(app, "preview_venue").set_value("Wankhede Stadium")
+    _selectbox_by_key(app, "preview_venue").set_value("M Chinnaswamy Stadium")
     app.run()
     assert not app.exception, f"Specific venue raised: {app.exception}"
     captions = " ".join(item.value for item in app.caption)
     assert "Win % counts decided matches only" not in captions
+    markdown = " ".join(item.value for item in app.markdown)
+    assert "Head-to-head at M Chinnaswamy Stadium" in markdown
+    assert "Overall head-to-head" in markdown
+
+
+def test_match_preview_venue_without_pair_history_is_explicit(tmp_path: Path) -> None:
+    app = _app_for("match_preview", tmp_path)
+    app.run()
+    _selectbox_by_key(app, "preview_team1").set_value("Royal Challengers Bengaluru")
+    _selectbox_by_key(app, "preview_team2").set_value("Sunrisers Hyderabad")
+    _selectbox_by_key(app, "preview_venue").set_value("Eden Gardens")
+    app.run()
+
+    assert not app.exception, f"No-history venue raised: {app.exception}"
+    markdown = " ".join(item.value for item in app.markdown)
+    assert "No matches" in markdown
+    assert "Showing the overall head-to-head instead" in markdown
+    # The overall record must still be present next to the empty venue card.
+    assert "Overall head-to-head" in markdown
 
 
 def test_matchups_dashboard_loads(tmp_path: Path) -> None:

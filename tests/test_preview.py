@@ -233,11 +233,81 @@ def test_team_preview_structure_and_speed() -> None:
     assert result["message"] is None
     assert result["venue"] == VENUE
     assert result["head_to_head"]["summary"]["matches"] == 27
+    assert result["head_to_head_overall"]["summary"]["matches"] == 27
+    assert result["head_to_head_at_venue"]["summary"]["matches"] < 27
     assert result["venue_stats"]["avg_first_innings"] > 0
     assert not result["toss_trend"].empty
     assert set(result["recent_form"]) == {RCB, SRH}
     assert not result["key_matchups"].empty
     assert elapsed < 2.0
+
+
+def test_head_to_head_overall_differs_from_venue() -> None:
+    result = preview.team_preview(RCB, SRH, VENUE)
+    overall = result["head_to_head_overall"]
+    at_venue = result["head_to_head_at_venue"]
+
+    assert overall["summary"]["matches"] == 27
+    assert at_venue["summary"]["matches"] == 9
+    assert at_venue["has_matches"] is True
+    assert overall["summary"]["matches"] != at_venue["summary"]["matches"]
+    assert (
+        overall["summary"]["wins_team1"],
+        overall["summary"]["wins_team2"],
+    ) != (
+        at_venue["summary"]["wins_team1"],
+        at_venue["summary"]["wins_team2"],
+    )
+
+
+def test_head_to_head_at_venue_matches_direct_sql() -> None:
+    venue_id = preview._resolve_venue_id(VENUE)
+    assert venue_id is not None
+    result = preview.team_preview(RCB, SRH, VENUE)
+    block = result["head_to_head_at_venue"]
+
+    row = _row(
+        """
+        SELECT
+            COUNT(*) AS matches,
+            SUM(CASE WHEN winner_id = 14 THEN 1 ELSE 0 END) AS wins_rcb,
+            SUM(CASE WHEN winner_id = 15 THEN 1 ELSE 0 END) AS wins_srh,
+            SUM(CASE WHEN result_type = 'tie' THEN 1 ELSE 0 END) AS ties,
+            SUM(CASE WHEN result_type = 'no_result' THEN 1 ELSE 0 END) AS no_results,
+            SUM(CASE WHEN result_type = 'tie_so' THEN 1 ELSE 0 END) AS super_over
+        FROM matches
+        WHERE ((team1_id = 14 AND team2_id = 15)
+            OR (team1_id = 15 AND team2_id = 14))
+          AND venue_id = ?
+        """,
+        (venue_id,),
+    )
+    assert block["summary"]["matches"] == int(row[0])
+    assert block["summary"]["wins_team1"] == int(row[1])
+    assert block["summary"]["wins_team2"] == int(row[2])
+    assert block["summary"]["ties"] == int(row[3])
+    assert block["summary"]["no_results"] == int(row[4])
+    assert block["summary"]["super_over"] == int(row[5])
+    assert (
+        block["summary"]["wins_team1"]
+        + block["summary"]["wins_team2"]
+        + block["summary"]["ties"]
+        + block["summary"]["no_results"]
+        == int(row[0])
+    )
+
+
+def test_head_to_head_no_matches_at_a_venue_is_explicit() -> None:
+    result = preview.team_preview(RCB, SRH, "Eden Gardens")
+    at_venue = result["head_to_head_at_venue"]
+
+    assert result["message"] is None
+    assert at_venue["has_matches"] is False
+    assert at_venue["summary"]["matches"] == 0
+    assert at_venue["reliability"] == preview.NO_DATA
+    # The overall record is still real data and must remain available.
+    assert result["head_to_head_overall"]["summary"]["matches"] == 27
+
 
 
 def test_team_preview_unknown_venue_and_team() -> None:
@@ -286,3 +356,56 @@ def test_player_card_all_stadiums_skips_venue_rules() -> None:
         for item in card["advantages"] + card["disadvantages"]
     ]
     assert not any("at_venue" in rule for rule in named_rules)
+import pandas as pd
+
+
+def test_venue_numbers_change_with_venue_but_overall_does_not() -> None:
+    at_chinnaswamy = preview.team_preview(RCB, SRH, VENUE)
+    at_wankhede = preview.team_preview(RCB, SRH, "Wankhede Stadium")
+
+    # The overall record is a career fact: it must not change with the venue.
+    assert (
+        at_chinnaswamy["head_to_head_overall"]["summary"]["matches"]
+        == at_wankhede["head_to_head_overall"]["summary"]["matches"]
+        == 27
+    )
+    assert (
+        at_chinnaswamy["head_to_head_at_venue"]["summary"]["matches"]
+        != at_wankhede["head_to_head_at_venue"]["summary"]["matches"]
+    )
+    assert (
+        at_chinnaswamy["venue_stats"]["avg_first_innings"]
+        != at_wankhede["venue_stats"]["avg_first_innings"]
+    )
+    # Toss trends are venue-specific; compare the decision mix, not just values.
+    left = at_chinnaswamy["toss_trend"].set_index("toss_decision")
+    right = at_wankhede["toss_trend"].set_index("toss_decision")
+    assert not left.equals(right)
+
+
+def test_all_stadiums_skips_venue_numbers() -> None:
+    result = preview.team_preview(RCB, SRH, preview.ALL_STADIUMS_LABEL)
+    assert result["all_stadiums"] is True
+    assert result["head_to_head_at_venue"] is None
+    assert result["venue_stats"] == {}
+    assert result["toss_trend"].empty
+    assert not result["venue_breakdown"].empty
+    assert result["head_to_head_overall"]["summary"]["matches"] == 27
+
+
+def test_player_card_labels_venue_rule_and_skips_it_for_all_stadiums() -> None:
+    card = preview.player_card("V Kohli", RCB, SRH, VENUE)
+    reasons = [
+        str(item["reason"])
+        for item in card["advantages"] + card["disadvantages"] + card["neutral"]
+    ]
+    assert any(f"Strike rate at {VENUE}" in reason for reason in reasons)
+
+    neutral = preview.player_card("V Kohli", RCB, SRH, preview.ALL_STADIUMS_LABEL)
+    rule_names = [
+        item["rule"] for item in neutral["advantages"] + neutral["disadvantages"]
+    ]
+    assert not any("at_venue" in name for name in rule_names)
+    assert any(
+        item["rule"] == "venue_not_selected" for item in neutral["neutral"]
+    )

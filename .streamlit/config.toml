@@ -8,3 +8,7 @@ font = "sans serif"
 
 [browser]
 gatherUsageStats = false
+
+[server]
+# Serve resized local player photos from app/static/players (max 300 px).
+enableStaticServing = true

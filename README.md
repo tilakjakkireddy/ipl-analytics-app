@@ -12,6 +12,10 @@ Phase 3: corrected match outcomes, metrics library, and analysis notebook.
 Phase 3b: data-driven match-preview engine and aggregate tables.
 Phase 4: Streamlit app with match preview, team/player/venue/phase analysis,
 player compare, matchups, and methodology pages.
+Phase 4b: full player names and photos, matchup dashboard, "All stadiums"
+preview mode, and mobile UI polish.
+Phase 4c: venue-specific head-to-head fix and legal photo coverage improvements
+(Wikipedia lead images, strict Commons search, local overrides).
 Phase 5 (next): Win Predictor.
 
 ## Run the app (Windows PowerShell)
@@ -64,9 +68,22 @@ python -m src.run_queries
 # Build the compact, git-tracked app dataset (data/app/ipl_app.db)
 python -m src.build_app_data
 
+# Resolve player full names and free photos (build-time; needs network)
+python -m src.build_player_profiles
+
 # Run the tests
 python -m pytest
 ```
+
+### Player photos
+
+Photos come from Wikidata/Wikimedia (free licences only) and are cached during
+the build. To use your own photo for a player, save it as
+`data/players/images/<player_key>.jpg` (or `.png` / `.webp`) and re-run
+`python -m src.build_player_profiles`. The script resizes it to at most 300 px
+and copies it to `app/static/players/`. Local files are never committed; the
+small resized copy is. Photo coverage and the wrong-person sample are written to
+`docs/player_profiles.md`.
 
 If the automatic download fails, the script prints the exact URL to download.
 Place the zip in `data/raw/` and re-run the script, or extract the CSVs into
