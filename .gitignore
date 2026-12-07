@@ -36,3 +36,7 @@ data/players/cache/
 
 # Local source photos (large originals); resized copies live in app/static/players
 data/players/images/
+
+# Trained models (rebuild with src/train_model.py)
+models/*.joblib
+models/*.json

@@ -703,3 +703,83 @@ It requires three things together: the full name in the file metadata
 failing any check is skipped, so a same-named non-cricketer or fair-use image
 never ships.
 
+---
+## Phase 5a - Win-probability models (no app page yet)
+
+### What was built
+- `src/model_data.py`: ball-by-ball chase states for 2nd innings of normal,
+  decided matches (excludes super overs and `no_result`/`tie_so`).
+  Features: `runs_needed`, `balls_left`, `wickets_in_hand`,
+  `required_run_rate`, `current_run_rate`, `target`, `runs_last_12_balls`.
+  Label: `chase_win` (did the chasing team win).
+  Split by match and time, never by row: train on seasons ≤2022, validate on
+  2023–2024, test on the latest 2 seasons (2025–2026).
+- `src/train_model.py`: compares (a) logistic regression with pairwise
+  interactions and (b) a small `HistGradientBoostingClassifier` (sklearn only).
+  Reports log loss, Brier score, accuracy, ROC-AUC on test seasons, plus
+  accuracy by balls_left bucket (early / middle / death). Checks calibration,
+  calibrates only if it improves validation log loss. Saves the best model with
+  joblib under `models/` (0.21 MB, under 5 MB), stores sklearn version.
+- `src/prematch.py`: transparent Elo-style team rating + home-venue effect,
+  updated strictly chronologically (no future leakage).
+- `tests/test_model.py`: 11 tests covering feature calculation, probabilities
+  in [0,1], sanity monotonicity, split integrity, model loading, and Elo
+  bounds.
+- `docs/model_card.md`: full model documentation with honest limitations.
+
+### Test-season results (2025–2026, held out, gradient boosting)
+| Metric | Value |
+|--------|-------|
+| Log loss | 0.5080 |
+| Brier score | 0.1615 |
+| Accuracy | 0.7752 |
+| ROC-AUC | 0.8868 |
+| Accuracy (early, >60 balls) | 0.7179 |
+| Accuracy (middle, 31–60 balls) | 0.8106 |
+| Accuracy (death, ≤30 balls) | 0.8804 |
+- Model size: 0.21 MB
+
+### Prematch Elo (honest assessment)
+On test seasons (144 matches): coin flip 0.5000, higher-rated baseline 0.4861,
+Elo 0.4861, ROC-AUC 0.4705 (below random). The Elo model **does not beat**
+the baseline and is labeled **low confidence** — reported honestly in
+`docs/model_card.md`.
+
+### Why it was built this way
+- Temporal splits prevent future leakage: older seasons train, latest seasons
+  test. All balls of a match stay in one split.
+- Gradient boosting beat logistic regression on validation log loss and was
+  selected. Isotonic calibration was tried but did not help, so the raw model
+  is saved.
+- The Elo model is intentionally simple and transparent. Its failure to beat
+  a coin flip is reported, not hidden — a portfolio project should show honest
+  model assessment.
+
+### Key concepts
+- Temporal train/val/test splits by match (no row leakage).
+- Calibration check and conditional calibration.
+- Joblib model persistence with version metadata.
+- Elo ratings with no future leakage (ratings only from past matches).
+- Honest model reporting: when a model doesn't work, say so.
+
+### Interview questions
+**1. Why split by match and season rather than by random row?**
+Cricket matches are time-ordered, and balls within a match are highly
+correlated. A random split would put balls from the same match in both train
+and test, leaking future information. Temporal splits simulate real deployment:
+train on past data, predict on future matches.
+
+**2. Why not calibrate the model if the calibration curve looks imperfect?**
+Calibration was tried (isotonic, prefit) but it worsened validation log loss
+(0.6391 vs 0.4470). A model with better ranking (AUC) but worse calibration
+is still useful for ordering chase states, but probabilities shouldn't be
+treated as exact. We saved the raw model and documented the calibration
+limitation.
+
+**3. Why is the Elo prematch model labeled low confidence?**
+On the held-out test seasons it scores 0.4861 accuracy — below a coin flip
+(0.5000) and equal to the trivial "always pick the higher-rated team" baseline,
+with ROC-AUC 0.4705 (below random). The rating adds no predictive value on
+recent IPL seasons. A good analyst reports failure honestly instead of
+overclaiming.
+

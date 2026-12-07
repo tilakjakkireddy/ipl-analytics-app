@@ -6,14 +6,15 @@
 
 - Players: **807**
 - Full names (different from the Cricsheet short name): **642 (79.6%)**
-- Photos: **360 (44.6%)**
-- Photos before Phase 4c (Wikidata `P18` only): **359 (44.5%)**
+- Photos: **351 (43.5%)**
+- Photos before Phase 4c (Wikidata `P18` only): **337 (41.8%)**
 
 ## Photo sources
 
 | Source | Players |
 | --- | ---: |
-| wikidata_p18 | 359 |
+| wikidata_p18 | 337 |
+| commons_search | 13 |
 | wikipedia_pageimage | 1 |
 
 ## Sources
@@ -33,19 +34,25 @@ photo was found. Add a row to `data/players/name_overrides.csv` to fix one.
 
 | Player key | Display name | Has photo | Deliveries |
 | --- | --- | --- | ---: |
-| Shubman Gill | Shubman Gill | yes | 3,339 |
+| Shubman Gill | Shubman Gill | no | 3,339 |
 | Ishan Kishan | Ishan Kishan | yes | 2,579 |
 | N Rana | Nitish Rana | no | 2,314 |
 | Yuvraj Singh | Yuvraj Singh | yes | 2,207 |
+| RD Gaikwad | Ruturaj Gaikwad | no | 2,154 |
 | B Sai Sudharsan | Sai Sudharsan | no | 1,760 |
+| KS Williamson | Kane Williamson | no | 1,734 |
 | RA Tripathi | Rahul Tripathi | no | 1,707 |
 | JP Duminy | JP Duminy | yes | 1,680 |
 | N Pooran | Nicholas Pooran | no | 1,629 |
+| KH Pandya | Krunal Pandya | no | 1,539 |
 | Abhishek Sharma | Abhishek Sharma | no | 1,471 |
 | Mandeep Singh | Mandeep Singh | yes | 1,418 |
 | R Parag | Riyan Parag | no | 1,359 |
 | Tilak Varma | Tilak Varma | yes | 1,344 |
+| KK Nair | Karun Nair | no | 1,332 |
+| PP Shaw | Prithvi Shaw | no | 1,321 |
 | H Klaasen | Heinrich Klaasen | no | 1,320 |
+| MR Marsh | Mitchell Marsh | no | 1,291 |
 | P Simran Singh | Simran Singh | no | 1,220 |
 | DJ Hooda | Deepak Hooda | no | 1,213 |
 | RM Patidar | Rajat Patidar | no | 1,035 |
@@ -57,24 +64,25 @@ photo was found. Add a row to `data/players/name_overrides.csv` to fix one.
 | DP Conway | Devon Conway | no | 794 |
 | JM Sharma | Jitesh Sharma | no | 752 |
 | MS Bisla | Manvinder Bisla | no | 737 |
-| LS Livingstone | Liam Livingstone | no | 725 |
-| TH David | Tim David | no | 697 |
-| Washington Sundar | Washington Sundar | yes | 689 |
-| T Stubbs | Tristan Stubbs | no | 667 |
-| Shakib Al Hasan | Shakib Al Hasan | yes | 665 |
-| Harbhajan Singh | Harbhajan Singh | yes | 636 |
 
 ## 30 most-used players still without a photo
 
 | Player key | Display name | Deliveries |
 | --- | --- | ---: |
+| Shubman Gill | Shubman Gill | 3,339 |
 | N Rana | Nitish Rana | 2,314 |
+| RD Gaikwad | Ruturaj Gaikwad | 2,154 |
 | B Sai Sudharsan | Sai Sudharsan | 1,760 |
+| KS Williamson | Kane Williamson | 1,734 |
 | RA Tripathi | Rahul Tripathi | 1,707 |
 | N Pooran | Nicholas Pooran | 1,629 |
+| KH Pandya | Krunal Pandya | 1,539 |
 | Abhishek Sharma | Abhishek Sharma | 1,471 |
 | R Parag | Riyan Parag | 1,359 |
+| KK Nair | Karun Nair | 1,332 |
+| PP Shaw | Prithvi Shaw | 1,321 |
 | H Klaasen | Heinrich Klaasen | 1,320 |
+| MR Marsh | Mitchell Marsh | 1,291 |
 | P Simran Singh | Simran Singh | 1,220 |
 | DJ Hooda | Deepak Hooda | 1,213 |
 | RM Patidar | Rajat Patidar | 1,035 |
@@ -89,15 +97,8 @@ photo was found. Add a row to `data/players/name_overrides.csv` to fix one.
 | TH David | Tim David | 697 |
 | T Stubbs | Tristan Stubbs | 667 |
 | A Raghuvanshi | Angkrish Raghuvanshi | 628 |
-| Shashank Singh | Shashank Singh | 588 |
+| Abdul Samad | Abdul Samad | 598 |
 | AM Nayar | Abhishek Nayar | 588 |
-| TL Suman | Tirumalasetti Suman | 587 |
-| N Wadhera | Nehal Wadhera | 583 |
-| SN Khan | Sarfaraz Khan | 556 |
-| Abishek Porel | Abishek Porel | 548 |
-| Shahbaz Ahmed | Sahabaz Ahmed | 516 |
-| E Lewis | Evin Lewis | 499 |
-| Priyansh Arya | Priyansh Arya | 491 |
 
 ## Wrong-person check (25 random players)
 
@@ -128,6 +129,6 @@ file names usually contain the person's name; a mismatch means a bad image.
 | PVD Chameera | Dushmantha Chameera | - | - |
 | C Munro | Colin Munro | Colin Munro with the Sydney Sixers.jpg | wikidata_p18 |
 | AS Yadav | Arjun Yadav | - | - |
-| KS Williamson | Kane Williamson | Kane Williamson in 2019.jpg | wikidata_p18 |
+| KS Williamson | Kane Williamson | - | - |
 | Kamran Akmal | Kamran Akmal | Kamran akmal.jpg | wikidata_p18 |
 | AD Mascarenhas | Dimitri Mascarenhas | - | - |
