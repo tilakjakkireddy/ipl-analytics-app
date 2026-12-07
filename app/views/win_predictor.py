@@ -292,14 +292,19 @@ def _historical_replay_tab(model) -> None:
         "ball, with wickets marked on the curve."
     )
 
-    db_path = model_data.DB_PATH
+    db_path = model_data.APP_DATA_PATH
     conn = sqlite3.connect(db_path)
     try:
         matches = pd.read_sql_query(
             """
-            SELECT m.match_id, m.season_year, m.date, m.venue, m.team1, m.team2,
-                   m.winner, d.target
+            SELECT m.match_id, m.season_year, m.date, v.venue,
+                   t1.team_name AS team1, t2.team_name AS team2,
+                   w.team_name AS winner, d.target
             FROM matches m
+            JOIN venues v ON v.venue_id = m.venue_id
+            JOIN teams t1 ON t1.team_id = m.team1_id
+            JOIN teams t2 ON t2.team_id = m.team2_id
+            LEFT JOIN teams w ON w.team_id = m.winner_id
             JOIN (
                 SELECT match_id, SUM(total_runs) AS target
                 FROM deliveries

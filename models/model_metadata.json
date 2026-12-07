@@ -11,17 +11,17 @@
     "runs_last_12_balls"
   ],
   "label_column": "chase_win",
-  "val_log_loss": 0.4470452461581197,
+  "val_log_loss": 0.44777253323259025,
   "test_metrics": {
-    "log_loss": 0.45723490877149514,
-    "brier": 0.14917090632781468,
-    "accuracy": 0.7981724518582117,
-    "roc_auc": 0.8849131281071904,
-    "acc_early": 0.7528979685527373,
-    "acc_middle": 0.8222429036761284,
-    "acc_death": 0.88649468892261
+    "log_loss": 0.4939064666957087,
+    "brier": 0.14969613656013464,
+    "accuracy": 0.8009321722065498,
+    "roc_auc": 0.8845321769172096,
+    "acc_early": 0.757029725697234,
+    "acc_middle": 0.8238715681712424,
+    "acc_death": 0.8871016691957512
   },
-  "model_size_mb": 0.2112,
+  "model_size_mb": 0.2124,
   "train_rows": 107145,
   "val_rows": 16831,
   "test_rows": 16306,

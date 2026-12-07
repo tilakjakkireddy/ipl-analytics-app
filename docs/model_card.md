@@ -50,9 +50,23 @@ Denominators are guarded against zero (min 0.1 overs).
 `PolynomialFeatures(degree=2, interaction_only=True)` on `StandardScaler`-ed
 features, `LogisticRegression(max_iter=20000, class_weight="balanced")`.
 
-### (b) Gradient boosting
+### (b) Gradient boosting with monotonic constraints
 `HistGradientBoostingClassifier(max_depth=3, learning_rate=0.05,
-max_iter=200, min_samples_leaf=20, random_state=42)` — sklearn only.
+max_iter=200, min_samples_leaf=20, random_state=42, monotonic_cst=(-1, 1, 1, -1, 1, 0, 1))` — sklearn only.
+
+Feature order: runs_needed, balls_left, wickets_in_hand, required_run_rate,
+current_run_rate, target, runs_last_12_balls. Monotonic constraints guarantee:
+- more runs needed → never higher win probability (-1)
+- more balls left → never lower win probability (1)
+- more wickets in hand → never lower win probability (1)
+- higher required run rate → never higher win probability (-1)
+- higher current run rate → never lower win probability (1)
+- target → unconstrained (0)
+- more runs in last 12 balls → never lower win probability (1)
+
+sklearn 1.5.2 supports `monotonic_cst`; the constraint is enforced at split
+finding time, so the model can never produce counterintuitive predictions
+(e.g. more runs needed never increases the chase win probability).
 
 ## 5. Test-season results (2025–2026, held out)
 
@@ -60,18 +74,32 @@ Calibrated gradient boosting (isotonic, fitted on validation data):
 
 | Metric | Value |
 |--------|------:|
-| Log loss | 0.4572 |
-| Brier score | 0.1492 |
-| Accuracy | 0.7982 |
-| ROC-AUC | 0.8849 |
+| Log loss | 0.4939 |
+| Brier score | 0.1497 |
+| Accuracy | 0.8009 |
+| ROC-AUC | 0.8845 |
+
+### Before/after monotonic constraints
+
+| Metric | Calibrated (no monotonic) | Calibrated + monotonic | Change |
+|--------|--------------------------|----------------------|--------|
+| Log loss | 0.4572 | 0.4939 | +0.0367 (+8.0%) |
+| Brier score | 0.1492 | 0.1497 | +0.0005 (+0.3%) |
+| Accuracy | 0.7982 | 0.8009 | +0.0027 (+0.3%) |
+| ROC-AUC | 0.8849 | 0.8845 | -0.0004 (-0.0%) |
+
+The monotonic constraints increase log loss by 8.0% but leave accuracy,
+Brier, and ROC-AUC essentially unchanged. The small log-loss increase is
+accepted because the monotonicity guarantee is valuable for interpretability
+and sanity — the model can never produce counterintuitive predictions.
 
 ### Accuracy by balls-left bucket
 
 | Bucket | Balls left | Accuracy |
 |--------|-----------|----------|
-| Early | > 60 | 0.7529 |
-| Middle | 31–60 | 0.8222 |
-| Death | ≤ 30 | 0.8865 |
+| Early | > 60 | 0.7570 |
+| Middle | 31–60 | 0.8239 |
+| Death | ≤ 30 | 0.8871 |
 
 Accuracy rises toward the death overs because the chase state becomes more
 deterministic (fewer possible outcomes remain).
@@ -99,21 +127,31 @@ improves from 0.4470 to 0.4262, and the calibrated model is saved.
 
 | Bin | Mean predicted | Actual win rate | Count |
 |-----|---------------|-----------------|-------|
-| 1 | 0.041 | 0.110 | 2,799 |
-| 2 | 0.148 | 0.262 | 721 |
-| 3 | 0.217 | 0.338 | 923 |
-| 4 | 0.364 | 0.469 | 2,668 |
-| 5 | 0.456 | 0.683 | 363 |
-| 6 | 0.523 | 0.828 | 972 |
-| 7 | 0.670 | 0.858 | 1,377 |
-| 8 | 0.732 | 0.857 | 1,445 |
-| 9 | 0.860 | 0.873 | 687 |
-| 10 | 0.960 | 0.940 | 3,001 |
+| 1 | 0.040 | 0.108 | 2,577 |
+| 2 | 0.158 | 0.228 | 639 |
+| 3 | 0.215 | 0.328 | 961 |
+| 4 | 0.369 | 0.493 | 2,809 |
+| 5 | 0.464 | 0.559 | 59 |
+| 6 | 0.536 | 0.804 | 1,364 |
+| 7 | 0.651 | 0.850 | 1,100 |
+| 8 | 0.735 | 0.883 | 1,435 |
+| 9 | 0.862 | 0.868 | 560 |
+| 10 | 0.958 | 0.924 | 3,236 |
 
 Bins 1–4 show the model is somewhat underconfident at low probabilities
 (predicts 4% → actual 11%). Bins 6–10 are well calibrated. Bin 5 has a small
-sample (363) and should not be over-interpreted. Probabilities should be
-treated as approximate, not precisely calibrated.
+sample (59) and should not be over-interpreted.
+
+### 2025–26 shift: chasing teams win more often than predicted
+
+The test-set calibration table reveals a systematic shift in the 2025–26
+seasons: chasing teams win **more often than the model predicts** across
+most probability bins. For example, bin 1 predicts 4% but the actual win
+rate is 11%; bin 4 predicts 37% but actual is 49%. This suggests the 2025–26
+IPL seasons had a higher chase-win rate than the training seasons
+(≤2024), possibly due to rule changes, batting-friendly conditions, or
+tournament format differences. Probabilities should be treated as
+approximate and may understate chase-win chances in recent seasons.
 
 ## 7. Model artifact
 

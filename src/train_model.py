@@ -173,12 +173,24 @@ def train() -> dict[str, object]:
     )
     _check_calibration("logistic", lr, X_val_int, y_val, prefix=" (val)")
 
-    # ---- Model B: gradient boosting ----
+    # ---- Model B: gradient boosting with monotonic constraints ----
+    # Feature order: runs_needed, balls_left, wickets_in_hand,
+    # required_run_rate, current_run_rate, target, runs_last_12_balls
+    # monotonic_cst: 1 = increasing, 0 = unconstrained, -1 = decreasing
+    # - more runs needed -> lower win prob (-1)
+    # - more balls left -> higher win prob (1), i.e. fewer balls left -> lower
+    # - more wickets in hand -> higher win prob (1)
+    # - higher required run rate -> lower win prob (-1)
+    # - higher current run rate -> higher win prob (1)
+    # - target -> unconstrained (0)
+    # - more runs in last 12 balls -> higher win prob (1)
+    MONOTONIC_CST = (-1, 1, 1, -1, 1, 0, 1)
     gb = HistGradientBoostingClassifier(
         max_depth=3,
         learning_rate=0.05,
         max_iter=200,
         min_samples_leaf=20,
+        monotonic_cst=MONOTONIC_CST,
         random_state=42,
     )
     gb.fit(X_train_raw, y_train)
