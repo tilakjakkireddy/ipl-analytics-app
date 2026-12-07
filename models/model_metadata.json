@@ -1,0 +1,33 @@
+{
+  "model_name": "gradient_boosting_calibrated",
+  "sklearn_version": "1.5.2",
+  "feature_columns": [
+    "runs_needed",
+    "balls_left",
+    "wickets_in_hand",
+    "required_run_rate",
+    "current_run_rate",
+    "target",
+    "runs_last_12_balls"
+  ],
+  "label_column": "chase_win",
+  "val_log_loss": 0.4470452461581197,
+  "test_metrics": {
+    "log_loss": 0.45723490877149514,
+    "brier": 0.14917090632781468,
+    "accuracy": 0.7981724518582117,
+    "roc_auc": 0.8849131281071904,
+    "acc_early": 0.7528979685527373,
+    "acc_middle": 0.8222429036761284,
+    "acc_death": 0.88649468892261
+  },
+  "model_size_mb": 0.2112,
+  "train_rows": 107145,
+  "val_rows": 16831,
+  "test_rows": 16306,
+  "season_split": {
+    "train": "<=2022",
+    "val": "2023-2024",
+    "test": ">=2025"
+  }
+}

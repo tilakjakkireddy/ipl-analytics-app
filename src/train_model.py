@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -90,16 +91,45 @@ def _evaluate(
     return metrics
 
 
-def _check_calibration(name: str, model, X_features, y: pd.Series) -> None:
-    """Print calibration-curve numbers (mean predicted vs observed per bin)."""
+def _check_calibration(
+    name: str, model, X_features, y: pd.Series, prefix: str = ""
+) -> dict[int, tuple[float, float, int]]:
+    """Print calibration table (10 bins: mean predicted, actual win rate, count).
+
+    Returns a dict mapping bin index -> (mean_predicted, observed_rate, count).
+    """
     proba = model.predict_proba(X_features)[:, 1]
     try:
         prob_true, prob_pred = calibration_curve(y, proba, n_bins=10, strategy="uniform")
-        print(f"Calibration for {name}:")
-        for pt, pp in zip(prob_true, prob_pred):
-            print(f"  predicted={pp:.2f} observed={pt:.2f}")
+        # Compute bin edges manually (calibration_curve doesn't return them in
+        # sklearn 1.5.2).
+        bin_edges = np.linspace(0.0, 1.0, 11)
     except ValueError as error:
         print(f"  calibration curve skipped: {error}")
+        return {}
+    # Count samples per bin using the bin edges.
+    counts = []
+    for i in range(len(bin_edges) - 1):
+        lo = bin_edges[i]
+        hi = bin_edges[i + 1]
+        if i < len(bin_edges) - 2:
+            mask = (proba > lo) & (proba <= hi)
+        else:
+            mask = (proba >= lo) & (proba <= hi)
+        counts.append(int(mask.sum()))
+    print(f"Calibration for {name}{prefix}:")
+    print(f"  {'bin':>4} {'mean_pred':>10} {'actual_rate':>12} {'count':>7}")
+    result: dict[int, tuple[float, float, int]] = {}
+    for i, (pt, pp, cnt) in enumerate(zip(prob_true, prob_pred, counts)):
+        result[i] = (float(pp), float(pt), cnt)
+        print(f"  {i+1:>4} {pp:>10.3f} {pt:>12.3f} {cnt:>7}")
+    return result
+
+
+def _print_test_calibration_table(model, X_test, y_test) -> None:
+    """Print a standalone calibration table for the held-out test set."""
+    print("\n=== Test-set calibration table (10 bins) ===")
+    _check_calibration("gradient boosting (TEST)", model, X_test, y_test)
 
 
 def train() -> dict[str, object]:
@@ -141,7 +171,7 @@ def train() -> dict[str, object]:
     lr_metrics_val = _evaluate(
         "logistic (val)", lr, X_val_int, y_val, X_val_raw, prefix="val_"
     )
-    _check_calibration("logistic", lr, X_val_int, y_val)
+    _check_calibration("logistic", lr, X_val_int, y_val, prefix=" (val)")
 
     # ---- Model B: gradient boosting ----
     gb = HistGradientBoostingClassifier(
@@ -155,7 +185,7 @@ def train() -> dict[str, object]:
     gb_metrics_val = _evaluate(
         "gradient boosting (val)", gb, X_val_raw, y_val, X_val_raw, prefix="val_"
     )
-    _check_calibration("gradient boosting", gb, X_val_raw, y_val)
+    _check_calibration("gradient boosting", gb, X_val_raw, y_val, prefix=" (val)")
 
     # ---- Pick best on validation log loss ----
     if lr_metrics_val["val_log_loss"] <= gb_metrics_val["val_log_loss"]:
@@ -176,10 +206,15 @@ def train() -> dict[str, object]:
     print(f"\nBest model: {best_name} (val log loss = {best_val_log_loss:.4f})")
 
     # ---- Calibrate if needed ----
+    # Fit the calibrator on VALIDATION data, not training data. Fitting
+    # isotonic regression on the same data the base model was trained on
+    # causes overfitting (isotonic is non-parametric and memorizes train
+    # probabilities), which is why it worsened validation log loss in the
+    # original implementation.
     calibrated = CalibratedClassifierCV(
         best_model_raw, method="isotonic", cv="prefit"
     )
-    calibrated.fit(X_train_final, y_train)
+    calibrated.fit(X_val_final, y_val)
     cal_metrics_val = _evaluate(
         f"{best_name} + isotonic calibration (val)",
         calibrated,
@@ -204,7 +239,7 @@ def train() -> dict[str, object]:
     test_metrics = _evaluate(
         f"{best_name} (TEST)", best_model, X_test_final, y_test, X_test_raw
     )
-    _check_calibration(f"{best_name} (TEST)", best_model, X_test_final, y_test)
+    _print_test_calibration_table(best_model, X_test_final, y_test)
 
     # ---- Save model + metadata ----
     joblib.dump(best_model, MODEL_PATH)

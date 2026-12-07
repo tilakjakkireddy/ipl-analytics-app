@@ -40,6 +40,4 @@ data/players/images/
 # Streamlit runtime logs
 streamlit*.log
 
-# Trained models (rebuild with src/train_model.py)
-models/*.joblib
-models/*.json
+# Trained models (tracked on purpose; rebuild with src/train_model.py)

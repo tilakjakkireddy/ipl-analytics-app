@@ -12,17 +12,17 @@ import sqlite3
 from pathlib import Path
 
 import joblib
-import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
 from app import components, data, theme
-from src import model_data, prematch
+from src import model_data
 from src.config import ALL_STADIUMS_LABEL
-from src.train_model import feature_columns, load_model
+from src.train_model import feature_columns
 
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models"
+MODEL_PATH = MODEL_DIR / "chase_win_probability.joblib"
 MAX_LEGAL_BALLS = 120
 MAX_WICKETS = 10
 
@@ -127,8 +127,34 @@ def _what_drives(features: dict[str, float], chase_win_pct: float) -> str:
 
 @st.cache_resource(show_spinner=False)
 def _cached_model():
-    """Load the chase model once for the whole session."""
-    return load_model()
+    """Load the chase model once for the whole session.
+
+    Returns a tuple ``(model, error_message)``. If the model file is missing or
+    the sklearn version differs, ``error_message`` is set and the page shows a
+    friendly message instead of crashing.
+    """
+    import sklearn
+
+    if not MODEL_PATH.exists():
+        return None, (
+            "Chase model not found. Run ``python -m src.train_model`` to train "
+            "it first."
+        )
+    try:
+        metadata_path = MODEL_PATH.with_suffix(".json")
+        import json
+
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        saved_version = metadata.get("sklearn_version", "")
+        if saved_version and saved_version != sklearn.__version__:
+            return None, (
+                f"Model was trained with scikit-learn {saved_version}, but this "
+                f"environment has {sklearn.__version__}. Re-run "
+                "``python -m src.train_model`` to rebuild."
+            )
+    except (ValueError, KeyError, OSError) as error:
+        return None, f"Could not read model metadata: {error}"
+    return joblib.load(MODEL_PATH), None
 
 
 def _predict_chase_win(model, features: dict[str, float]) -> float:
@@ -258,7 +284,7 @@ def _live_chase_tab(model) -> None:
         st.rerun()
 
 
-def _historical_replay_tab() -> None:
+def _historical_replay_tab(model) -> None:
     """Historical replay: win-probability curve over a past chase."""
     st.markdown("#### Historical replay")
     st.caption(
@@ -307,7 +333,6 @@ def _historical_replay_tab() -> None:
         components.friendly_empty("No chase data for this match.")
         return
 
-    model = load_model()
     feat = chase[feature_columns()].copy()
     probs = model.predict_proba(feat)[:, 1] * 100.0
     chase = chase.copy()
@@ -368,11 +393,16 @@ def _historical_replay_tab() -> None:
 
 
 def _prematch_tab() -> None:
-    """Pre-match: Elo-style estimate with confidence label."""
+    """Pre-match: historical context only (Elo not predictive in recent seasons).
+
+    Shows head-to-head, recent form, and venue numbers from the preview engine.
+    No win percentage is shown because the Elo model does not beat a coin flip
+    meaningfully on recent seasons (see docs/model_card.md).
+    """
     st.markdown("#### Pre-match estimate")
     st.caption(
-        "Elo-style team rating updated strictly from past results, plus a small "
-        "home-venue effect. No future leakage."
+        "Head-to-head, recent form, and venue numbers from the preview engine. "
+        "Pre-match outcomes are hard to predict; this is historical context only."
     )
 
     col1, col2 = st.columns(2)
@@ -387,52 +417,142 @@ def _prematch_tab() -> None:
     )
 
     st.divider()
-    frame = prematch.build_elo_ratings()
-    latest = frame.iloc[-1]
-    ratings = {
-        str(r["team1"]): float(r["team1_rating_pre"]) for _, r in frame.iterrows()
-    }
-    # Use the most recent pre-match rating for each team (last time they appear).
-    r1 = ratings.get(team1, prematch.START_RATING)
-    r2 = ratings.get(team2, prematch.START_RATING)
 
-    city = None
-    if venue != ALL_STADIUMS_LABEL:
-        conn = sqlite3.connect(model_data.DB_PATH)
-        try:
-            city_row = conn.execute(
-                "SELECT city FROM venues WHERE venue = ?", (venue,)
-            ).fetchone()
-            city = city_row[0] if city_row else None
-        finally:
-            conn.close()
+    # Build the preview to get H2H, form, and venue numbers.
+    all_stadiums = venue == ALL_STADIUMS_LABEL
+    venue_arg = None if all_stadiums else venue
+    try:
+        preview_result = data.team_preview(team1, team2, venue_arg)
+    except Exception:
+        preview_result = {}
 
-    home1 = prematch._is_home(team1, city)
-    home2 = prematch._is_home(team2, city)
-    adj1 = r1 + (prematch.HOME_BONUS if home1 else 0.0)
-    adj2 = r2 + (prematch.HOME_BONUS if home2 else 0.0)
-    win_prob = 1.0 / (1.0 + 10.0 ** ((adj2 - adj1) / 400.0))
+    if preview_result.get("message"):
+        st.warning(str(preview_result["message"]))
+        return
 
-    m1, m2, m3 = st.columns(3)
-    theme.render_metric_card(
-        f"{team1} win chance", f"{win_prob * 100:.1f}%", "pre-match estimate", theme.team_color(team1)
-    )
-    theme.render_metric_card(
-        f"{team2} win chance", f"{(1 - win_prob) * 100:.1f}%", "pre-match estimate", theme.team_color(team2)
-    )
-    conf = "Low confidence"
-    theme.render_metric_card(
-        "Confidence", conf, "Elo vs baseline on 2025-26", "#667085"
-    )
+    # Head-to-head cards.
+    overall = preview_result.get("head_to_head_overall", {}) or {}
+    at_venue = preview_result.get("head_to_head_at_venue")
 
+    overall_summary = overall.get("summary", {})
+    overall_matches = int(overall_summary.get("matches") or 0)
+    overall_wins1 = int(overall_summary.get("wins_team1") or 0)
+    overall_wins2 = int(overall_summary.get("wins_team2") or 0)
+    overall_nr = int(overall_summary.get("no_results") or 0)
+
+    st.markdown("### Head-to-head")
+    hcol1, hcol2 = st.columns(2)
+    with hcol1:
+        theme.render_metric_card(
+            "Overall matches", str(overall_matches), "all venues", "#2563EB",
+        )
+        if overall_matches > 0:
+            theme.render_metric_card(
+                f"{team1} wins",
+                str(overall_wins1),
+                f"{100.0 * overall_wins1 / max(overall_matches, 1):.1f}%",
+                theme.team_color(team1),
+            )
+            theme.render_metric_card(
+                f"{team2} wins",
+                str(overall_wins2),
+                f"{100.0 * overall_wins2 / max(overall_matches, 1):.1f}%",
+                theme.team_color(team2),
+            )
+            if overall_nr:
+                theme.render_metric_card(
+                    "No result", str(overall_nr), "excluded from win %", "#667085",
+                )
+
+    # At-venue H2H.
+    if at_venue and not all_stadiums:
+        venue_summary = at_venue.get("summary", {})
+        venue_matches = int(venue_summary.get("matches") or 0)
+        venue_wins1 = int(venue_summary.get("wins_team1") or 0)
+        venue_wins2 = int(venue_summary.get("wins_team2") or 0)
+        venue_nr = int(venue_summary.get("no_results") or 0)
+        venue_name = preview_result.get("venue", venue)
+        with hcol2:
+            theme.render_metric_card(
+                f"At {venue_name}", str(venue_matches), "head-to-head", "#16A34A",
+            )
+            if venue_matches > 0:
+                theme.render_metric_card(
+                    f"{team1} wins",
+                    str(venue_wins1),
+                    f"{100.0 * venue_wins1 / max(venue_matches, 1):.1f}%",
+                    theme.team_color(team1),
+                )
+                theme.render_metric_card(
+                    f"{team2} wins",
+                    str(venue_wins2),
+                    f"{100.0 * venue_wins2 / max(venue_matches, 1):.1f}%",
+                    theme.team_color(team2),
+                )
+                if venue_nr:
+                    theme.render_metric_card(
+                        "No result", str(venue_nr), "at this venue", "#667085",
+                    )
+            elif venue_matches == 0:
+                st.info(
+                    f"{team1} and {team2} have not met at {venue_name}. "
+                    "Showing overall head-to-head instead."
+                )
+
+    # Recent form.
+    st.markdown("### Recent form (last 5 matches, all venues)")
+    recent_form = preview_result.get("recent_form", {})
+    fcol1, fcol2 = st.columns(2)
+    with fcol1:
+        team1_form = recent_form.get(team1, pd.DataFrame())
+        if isinstance(team1_form, pd.DataFrame) and not team1_form.empty:
+            from app.components import recent_form_block
+            recent_form_block(team1, team1_form, theme.team_color(team1))
+        else:
+            st.caption(f"{team1}: no recent form data.")
+    with fcol2:
+        team2_form = recent_form.get(team2, pd.DataFrame())
+        if isinstance(team2_form, pd.DataFrame) and not team2_form.empty:
+            from app.components import recent_form_block
+            recent_form_block(team2, team2_form, theme.team_color(team2))
+        else:
+            st.caption(f"{team2}: no recent form data.")
+
+    # Venue numbers.
+    if not all_stadiums:
+        st.markdown("### Venue numbers")
+        venue_stats = preview_result.get("venue_stats", {})
+        if venue_stats:
+            vcol1, vcol2, vcol3 = st.columns(3)
+            with vcol1:
+                theme.render_metric_card(
+                    "Avg 1st innings",
+                    components.fmt(venue_stats.get("avg_first_innings"), 1),
+                    "at this venue", "#2563EB",
+                )
+            with vcol2:
+                theme.render_metric_card(
+                    "Avg 2nd innings",
+                    components.fmt(venue_stats.get("avg_second_innings"), 1),
+                    "at this venue", "#16A34A",
+                )
+            with vcol3:
+                chase_pct = venue_stats.get("chase_win_pct")
+                theme.render_metric_card(
+                    "Chase win %",
+                    components.fmt(chase_pct, 1, "%"),
+                    f"{int(venue_stats.get('chases') or 0)} chases", "#F59E0B",
+                )
+        else:
+            st.caption("No venue statistics available.")
+
+    # Honest disclaimer about Elo.
     st.info(
-        "On recent seasons (2025-26) this Elo estimate does not beat a coin flip "
-        "or the trivial 'pick the higher-rated team' baseline (ROC-AUC below "
-        "random). Treat it as a rough starting point, not a prediction."
+        "Pre-match outcomes are hard to predict; this is historical context only. "
+        "The Elo-style rating does not beat a coin flip on recent seasons "
+        "(2020-2026), so no win percentage is shown."
     )
-    if home1 or home2:
-        home_team = team1 if home1 else team2
-        st.caption(f"{home_team} has a small home-venue effect included.")
+
 
 
 def render() -> None:
@@ -441,7 +561,17 @@ def render() -> None:
         "📈 Win Predictor",
         "Chase win probability from historical IPL data (2008-2026).",
     )
-    model = _cached_model()
+    model, model_error = _cached_model()
+
+    if model_error:
+        st.error(model_error)
+        st.info(
+            "The Win Predictor page needs the trained chase model. "
+            "Run ``python -m src.train_model`` to train it, then refresh the page."
+        )
+        st.divider()
+        theme.disclaimer(DISCLAIMER)
+        return
 
     tab_live, tab_replay, tab_prematch = st.tabs(
         ["Live chase", "Historical replay", "Pre-match"]
@@ -449,7 +579,7 @@ def render() -> None:
     with tab_live:
         _live_chase_tab(model)
     with tab_replay:
-        _historical_replay_tab()
+        _historical_replay_tab(model)
     with tab_prematch:
         _prematch_tab()
 

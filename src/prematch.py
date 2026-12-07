@@ -10,7 +10,11 @@ The pre-match probability for team1 beating team2 is:
     P(team1 wins) = 1 / (1 + 10 ** ((Rb + home_bonus_b) - (Ra + home_bonus_a)) / 400)
 
 Reported honestly against a coin flip and a "always pick the higher-rated team"
-baseline on the held-out test seasons.
+baseline on the held-out test seasons. A walk-forward audit over ALL seasons
+from 2010 onward shows the Elo rating was somewhat predictive in 2010-2019
+(accuracy ~55%) but has lost predictive power in recent seasons
+(2020-2026 accuracy < 50%, ROC-AUC below random). Overall it barely beats a
+coin flip (51.7%) — not meaningful enough to display win percentages.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ import sqlite3
 from pathlib import Path
 
 import pandas as pd
+from sklearn.metrics import accuracy_score, roc_auc_score
 
 from src.config import APP_DATA_PATH, DB_PATH, IPL_HOME_CITIES
 
@@ -29,6 +34,10 @@ HOME_BONUS = 40.0  # rating points added to the home team
 
 # Test seasons (must match src/model_data.py).
 TEST_MIN_SEASON = 2025
+
+# Periods for walk-forward audit.
+ELO_PERIODS = [(2010, 2014), (2015, 2019), (2020, 2024), (2025, 2026)]
+ELO_PERIOD_LABELS = ["2010-2014", "2015-2019", "2020-2024", "2025-2026"]
 
 
 def _load_matches() -> pd.DataFrame:
@@ -165,7 +174,48 @@ def evaluate_test() -> dict[str, object]:
     return result
 
 
+def evaluate_by_period() -> list[dict[str, object]]:
+    """Evaluate Elo walk-forward accuracy/AUC per season period from 2010 onward.
+
+    Returns a list of dicts with keys: period, matches, accuracy, auc, beats_coin.
+    The rating is updated only after each match (no future leakage).
+    """
+    frame = build_elo_ratings()
+    results: list[dict[str, object]] = []
+    for label, (lo, hi) in zip(ELO_PERIOD_LABELS, ELO_PERIODS):
+        sub = frame[(frame["season_year"] >= lo) & (frame["season_year"] <= hi)]
+        if sub.empty:
+            results.append(
+                {"period": label, "matches": 0, "accuracy": None, "auc": None, "beats_coin": False}
+            )
+            continue
+        y = sub["team1_won"]
+        proba = sub["team1_win_prob"]
+        preds = (proba >= 0.5).astype(int)
+        acc = float(accuracy_score(y, preds))
+        try:
+            auc = float(roc_auc_score(y, proba))
+        except ValueError:
+            auc = float("nan")
+        results.append(
+            {
+                "period": label,
+                "matches": int(len(sub)),
+                "accuracy": acc,
+                "auc": auc,
+                "beats_coin": bool(acc > 0.5),
+            }
+        )
+    return results
+
+
 if __name__ == "__main__":
     result = evaluate_test()
     for key, value in result.items():
         print(f"{key}: {value}")
+    print("\n--- Walk-forward by period ---")
+    for r in evaluate_by_period():
+        print(
+            f"{r['period']}: matches={r['matches']}, "
+            f"accuracy={r['accuracy']:.4f}, auc={r['auc']:.4f}, beats_coin={r['beats_coin']}"
+        )

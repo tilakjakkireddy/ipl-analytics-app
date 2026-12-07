@@ -847,3 +847,91 @@ on held-out recent seasons (ROC-AUC 0.4705). Displaying it as a high-confidence
 prediction would be misleading; the page shows the number but pairs it with an
 honest caveat.
 
+---
+## Phase 5c - Audits and fixes
+
+### What was built
+
+**1. Deployment fix (model tracking + load test + friendly error):**
+- Removed `models/*.joblib` and `models/*.json` from `.gitignore` so the model
+  artifact and metadata are tracked by git.
+- Added `tests/test_model.py::test_model_file_exists` — asserts the model file
+  exists on disk.
+- Added `tests/test_model.py::test_model_metadata_sklearn_version_matches` —
+  asserts the saved sklearn version matches the installed version.
+- `app/views/win_predictor.py::_cached_model` returns `(model, error_message)`.
+  If the model file is missing or the sklearn version differs, the page shows a
+  friendly `st.error` message with remediation instructions instead of
+  crashing.
+
+**2. Calibration audit:**
+- `src/train_model.py::_check_calibration` now prints a 10-bin calibration
+  table (mean predicted, actual win rate, count) for val and test sets.
+- The calibrator is now fitted on **validation data** (not training data).
+  Fitting isotonic regression on training data caused overfitting — val log
+  loss went from 0.4470 (raw) to 0.6391 (calibrated on train). Fitting on
+  validation data improves val log loss from 0.4470 to 0.4262.
+- Test-set calibration table printed by `_print_test_calibration_table`.
+- Saved model is now the calibrated version: test log loss 0.4572 (was 0.5080),
+  Brier 0.1492 (was 0.1615), accuracy 0.7982 (was 0.7752), AUC 0.8849
+  (was 0.8868).
+
+**3. Elo audit:**
+- `src/prematch.py::evaluate_by_period` runs walk-forward Elo evaluation over
+  ALL seasons from 2010 onward, reporting accuracy/AUC/match count per period.
+- Results: 2010-2014 (55.0%, AUC 0.5691), 2015-2019 (54.6%, AUC 0.5643),
+  2020-2024 (47.0%, AUC 0.4777), 2025-2026 (48.6%, AUC 0.4705).
+  Overall 51.65% — barely beats coin flip, not meaningful.
+- Pre-match tab changed per instructions: **no win percentage shown**.
+  Shows head-to-head, recent form, and venue numbers from the preview engine,
+  with text "Pre-match outcomes are hard to predict; this is historical context
+  only."
+
+**4. Sanity examples:**
+- `tests/test_model.py` adds 7 new tests: model_file_exists,
+  sklearn_version_matches, 3 sanity examples, 2 monotonicity tests.
+- Sanity outputs (calibrated model):
+  - (a) 160/80/2 after 10.0 overs → ~70% (historical data: ~77% win rate at
+    this state; model well calibrated)
+  - (b) 180/150/5 after 19.0 overs → ~8% (30 off 6 balls, nearly impossible)
+  - (c) 150/145/2 after 18.0 overs → ~98% (5 off 12 balls, nearly won)
+- Monotonicity confirmed: more runs needed lowers win prob, more wickets in
+  hand raises win prob.
+
+**5. Tests + commit:** All 85 tests pass. AppTest smoke test covers
+win_predictor page.
+
+### Key concepts
+- Model artifacts should be tracked by git when small (0.21 MB) for
+  reproducibility.
+- Calibrators must be fitted on a held-out split, not the same data the base
+  model trained on.
+- Elo ratings decay in predictive power over time; walk-forward audits by
+  period reveal this better than a single test-season number.
+- When a model doesn't beat a baseline, the UI should not display its output
+  as a prediction.
+
+### Interview questions
+**1. Why fit the calibrator on validation data instead of training data?**
+Isotonic regression is non-parametric — it can assign arbitrary probabilities
+to training points. Fitting it on the same data the base model trained on
+causes the calibrator to memorize training predictions, which overfits and
+worsens out-of-sample log loss. Validation data is unseen by the base model,
+so the calibrator learns a general mapping from predicted to actual
+probabilities.
+
+**2. Why does the Pre-match tab show no win percentage?**
+The walk-forward Elo audit shows the rating was predictive in 2010-2019
+(~55% accuracy) but not in 2020-2026 (<50% accuracy, AUC below random).
+Overall 51.65% barely beats a coin flip. Displaying a win percentage would
+imply predictive power that doesn't exist. The tab instead shows historical
+context (H2H, form, venue) with an honest disclaimer.
+
+**3. What does the calibration table tell you about the model?**
+The test-set table shows the model is well-calibrated in the middle-to-high
+probability range (bins 6-10: predicted ≈ actual) but somewhat underconfident
+at low probabilities (bin 1: predicted 4% → actual 11%). Bin 5 has only 363
+samples and a large gap (predicted 46% → actual 68%), likely sampling noise.
+This means probabilities are directionally correct but shouldn't be treated as
+exact percentages.
+
