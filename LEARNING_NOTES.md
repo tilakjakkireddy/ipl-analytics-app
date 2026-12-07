@@ -935,3 +935,85 @@ samples and a large gap (predicted 46% → actual 68%), likely sampling noise.
 This means probabilities are directionally correct but shouldn't be treated as
 exact percentages.
 
+---
+## Phase 6 - Deployment readiness, final polish, and README
+
+### What was built
+
+**1. Deployment readiness:**
+- Split `requirements.txt` (runtime only: streamlit, pandas, plotly,
+  scikit-learn, python-dotenv) and `requirements-dev.txt`
+  (`-r requirements.txt` + sqlalchemy, requests, pillow, pytest, jupyter).
+- Fixed `src/model_data.py` to read from `data/app/ipl_app.db` (`APP_DATA_PATH`,
+  git-tracked) instead of `data/ipl.db` (git-ignored build-time DB), with proper
+  team/venue/winner ID-to-name joins for the compact app database schema.
+- Fixed `win_predictor.py` to read model metadata from `METADATA_PATH`
+  (`models/model_metadata.json`).
+- Verified with a fresh venv outside the repo: `requirements.txt` installs
+  cleanly, `streamlit run app/streamlit_app.py` starts, health endpoint returns
+  200, all imports work, model loads, sklearn version matches.
+- App reads only `data/app/ipl_app.db`, `models/`, `data/players/` at runtime
+  (never `data/ipl.db`, `data/raw`, `data/clean`). All tracked by git. No
+  tracked file over 50 MB. Tracked repo size: 27.3 MB. No personal paths or
+  secrets in source code.
+
+**2. Model sanity:**
+- Retrained gradient boosting with `monotonic_cst=(-1, 1, 1, -1, 1, 0, 1)`
+  (sklearn 1.5.2 supports it): more runs needed / fewer wickets / fewer balls
+  left never raise chase win probability.
+- Before/after on test seasons (2025–26): log loss 0.4572→0.4939 (+8.0%,
+  accepted), Brier 0.1492→0.1497, accuracy 0.7982→0.8009, AUC 0.8849→0.8845.
+- Sanity outputs: 160/80/2→73.2% (60-85%, tightened), 180/150/5→9.1%
+  (<10%, stays relaxed), 150/145/2→97.9% (>95%, tightened). Monotonicity
+  verified both directions.
+- Updated `docs/model_card.md` with monotonic constraints, before/after table,
+  updated calibration table, and 2025–26 shift (chasing teams win more than
+  predicted).
+
+**3. App polish:**
+- Added "How to use" hint on Match Preview page.
+- Verified every page has friendly empty/error states.
+- Verified consistent titles/icons, no debug text, About page footer with
+  Cricsheet licence, photo credits, data last updated date.
+- Verified page title/favicon, mobile layout widths, render timings
+  (all pages <3s after first load).
+
+**4. README.md:**
+- Complete rewrite with one-paragraph pitch, features list, Mermaid
+  architecture diagram, tech stack, data pipeline steps, local run instructions
+  (PowerShell), test instructions, project structure, model summary with honest
+  numbers, limitations and future work (2027 auction squad update via
+  `data/squads/squad_override.csv`, auto-update pipeline).
+- Placeholders for live-app link and 5 screenshots under `docs/screenshots/`.
+- Verified no personal paths, emails, or secrets in source code.
+
+### Key concepts
+- Runtime vs dev dependency separation for Streamlit Cloud deployment.
+- Compact app database (git-tracked, ID columns) vs analytics database
+  (git-ignored, name columns) — model data code must use the right one.
+- Monotonic constraints trade a small log-loss increase for guaranteed
+  sane predictions.
+- Honest model reporting in README: limitations stated plainly, no overclaiming.
+
+### Interview questions
+**1. Why separate requirements.txt and requirements-dev.txt?**
+Streamlit Cloud installs from `requirements.txt` only. Including build-time
+dependencies (sqlalchemy, requests, pytest, jupyter) would bloat the deployment
+and potentially cause version conflicts. `requirements-dev.txt` extends the
+runtime file for local development and testing.
+
+**2. Why does the model data code read from data/app/ipl_app.db instead of data/ipl.db?**
+`data/ipl.db` is the full analytics database (git-ignored, rebuilt locally).
+`data/app/ipl_app.db` is the compact deployment database (git-tracked) that
+Streamlit Cloud actually has. The app database uses integer ID columns, so model
+data code must join lookup tables to recover names — this was a bug fixed in
+Phase 6.
+
+**3. Why accept an 8% log-loss increase for monotonic constraints?**
+A model that predicts "more runs needed → higher win probability" is worse than
+useless — it's actively misleading. The 8% log-loss increase is a small price
+for a guarantee that the model never produces counterintuitive predictions,
+which matters for a portfolio project where correctness and interpretability
+count as much as raw metrics.
+
+
