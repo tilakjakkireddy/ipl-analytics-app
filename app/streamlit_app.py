@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
 import streamlit as st
 
 st.set_page_config(
-    page_title="IPL Analytics",
+    page_title="CricLens",
     page_icon="🏏",
     layout="wide",
     initial_sidebar_state="expanded",

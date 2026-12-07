@@ -1,4 +1,6 @@
-# IPL Analytics App
+# CricLens
+
+Cricket analytics, ball by ball.
 
 An end-to-end IPL (Indian Premier League) analytics project built with Python,
 pandas, SQL, and Streamlit. Ball-by-ball data from Cricsheet is cleaned,
@@ -10,7 +12,7 @@ historical 2nd innings.
 
 ## One-paragraph pitch
 
-The IPL Analytics App turns Cricsheet ball-by-ball IPL data (2008–2026) into a
+The CricLens app turns Cricsheet ball-by-ball IPL data (2008–2026) into a
 portfolio-quality sports analytics dashboard. Every number is computed from
 historical data — no invented stats, no scraping of sites that forbid it, and
 full transparency about what the models can and cannot do. It includes a match

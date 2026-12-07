@@ -1,4 +1,4 @@
-"""Visual theme helpers for the IPL analytics Streamlit app.
+"""Visual theme helpers for the CricLens Streamlit app.
 
 Everything here is presentation-only: team colours, small HTML cards, green /
 red advantage chips, Plotly sizing, and the global CSS injected once in the

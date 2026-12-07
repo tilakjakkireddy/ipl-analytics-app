@@ -121,6 +121,8 @@ it lists, which is how auction knowledge can be injected without editing code.
 ### Disclaimer
 
 Based on historical data. For learning and analysis only, not betting advice.
+
+Independent project. Not affiliated with or endorsed by the BCCI or the IPL.
 """.format(
             latest=config.PREVIEW_SEASON_WEIGHTS.get(0, 1.0),
             previous=config.PREVIEW_SEASON_WEIGHTS.get(1, 0.6),
