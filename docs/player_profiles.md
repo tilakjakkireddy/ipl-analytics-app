@@ -6,13 +6,25 @@
 
 - Players: **807**
 - Full names (different from the Cricsheet short name): **642 (79.6%)**
-- Photos: **359 (44.5%)**
+- Photos: **360 (44.6%)**
+- Photos before Phase 4c (Wikidata `P18` only): **359 (44.5%)**
+
+## Photo sources
+
+| Source | Players |
+| --- | ---: |
+| wikidata_p18 | 359 |
+| wikipedia_pageimage | 1 |
 
 ## Sources
 
 - Cricsheet registry lines and `people.csv` for the Cricinfo player ID.
 - Wikidata `P2697` (Cricinfo player ID) for the item, English label, and `P18` image.
 - Wikimedia Commons `imageinfo` for the thumbnail URL, file page, and licence.
+- The enwiki article lead image (`pageimages`) through the Wikidata sitelink.
+- A strict Commons file search by full name (full name + cricketer evidence + free licence).
+- Optional local files in `data/players/images/<player_key>.jpg|png|webp`,
+  resized to <=300 px and copied to `app/static/players/`.
 
 ## 30 most-used players still unresolved
 
@@ -38,7 +50,6 @@ photo was found. Add a row to `data/players/name_overrides.csv` to fix one.
 | DJ Hooda | Deepak Hooda | no | 1,213 |
 | RM Patidar | Rajat Patidar | no | 1,035 |
 | KM Jadhav | Kedar Jadhav | no | 1,012 |
-| RK Singh | Rinku Singh | no | 1,005 |
 | R Tewatia | Rahul Tewatia | no | 994 |
 | A Badoni | Ayush Badoni | no | 885 |
 | Y Venugopal Rao | Yalaka Venugopal Rao | no | 865 |
@@ -51,3 +62,72 @@ photo was found. Add a row to `data/players/name_overrides.csv` to fix one.
 | Washington Sundar | Washington Sundar | yes | 689 |
 | T Stubbs | Tristan Stubbs | no | 667 |
 | Shakib Al Hasan | Shakib Al Hasan | yes | 665 |
+| Harbhajan Singh | Harbhajan Singh | yes | 636 |
+
+## 30 most-used players still without a photo
+
+| Player key | Display name | Deliveries |
+| --- | --- | ---: |
+| N Rana | Nitish Rana | 2,314 |
+| B Sai Sudharsan | Sai Sudharsan | 1,760 |
+| RA Tripathi | Rahul Tripathi | 1,707 |
+| N Pooran | Nicholas Pooran | 1,629 |
+| Abhishek Sharma | Abhishek Sharma | 1,471 |
+| R Parag | Riyan Parag | 1,359 |
+| H Klaasen | Heinrich Klaasen | 1,320 |
+| P Simran Singh | Simran Singh | 1,220 |
+| DJ Hooda | Deepak Hooda | 1,213 |
+| RM Patidar | Rajat Patidar | 1,035 |
+| KM Jadhav | Kedar Jadhav | 1,012 |
+| R Tewatia | Rahul Tewatia | 994 |
+| A Badoni | Ayush Badoni | 885 |
+| Y Venugopal Rao | Yalaka Venugopal Rao | 865 |
+| DP Conway | Devon Conway | 794 |
+| JM Sharma | Jitesh Sharma | 752 |
+| MS Bisla | Manvinder Bisla | 737 |
+| LS Livingstone | Liam Livingstone | 725 |
+| TH David | Tim David | 697 |
+| T Stubbs | Tristan Stubbs | 667 |
+| A Raghuvanshi | Angkrish Raghuvanshi | 628 |
+| Shashank Singh | Shashank Singh | 588 |
+| AM Nayar | Abhishek Nayar | 588 |
+| TL Suman | Tirumalasetti Suman | 587 |
+| N Wadhera | Nehal Wadhera | 583 |
+| SN Khan | Sarfaraz Khan | 556 |
+| Abishek Porel | Abishek Porel | 548 |
+| Shahbaz Ahmed | Sahabaz Ahmed | 516 |
+| E Lewis | Evin Lewis | 499 |
+| Priyansh Arya | Priyansh Arya | 491 |
+
+## Wrong-person check (25 random players)
+
+Eyeball full name against the image title and source. Wikimedia Commons
+file names usually contain the person's name; a mismatch means a bad image.
+
+| Player key | Full name | Image title | Source |
+| --- | --- | --- | --- |
+| Saurav Chauhan | Saurav Chauhan | - | - |
+| JJ Bumrah | Jasprit Bumrah | Jasprit Bumrah in PMO New Delhi.jpg | wikidata_p18 |
+| GC Smith | Graeme Smith | Graeme Smith portrait.jpg | wikidata_p18 |
+| KK Cooper | Kevon Cooper | - | - |
+| Priyansh Arya | Priyansh Arya | - | - |
+| YBK Jaiswal | Yashasvi Jaiswal | Yashasvi Jaiswal in PMO New Delhi.jpg | wikidata_p18 |
+| DP Nannes | Dirk Nannes | Dirk nannes.jpg | wikidata_p18 |
+| HE van der Dussen | HE van der Dussen | - | - |
+| Mandeep Singh | Mandeep Singh | Mandeep Singh 2019.jpg | wikidata_p18 |
+| RJ Gleeson | Richard Gleeson | Richard Gleeson.jpg | wikidata_p18 |
+| AS Roy | Anukul Roy priyansh Kumar | - | - |
+| GF Linde | George Linde | - | - |
+| R Bishnoi | Rajesh Bishnoi | - | - |
+| Yudhvir Singh | Yudhvir Singh | - | - |
+| SA Asnodkar | Swapnil Asnodkar | Swapnil Asnodkar 2009.jpg | wikidata_p18 |
+| MJ Owen | Mitchell Owen | - | - |
+| MJ McClenaghan | Mitchell McClenaghan | - | - |
+| B Lee | Brett Lee | Brett lee.JPG | wikidata_p18 |
+| SO Hetmyer | Shimron Hetmyer | Shimron Hetmyer.jpg | wikidata_p18 |
+| PVD Chameera | Dushmantha Chameera | - | - |
+| C Munro | Colin Munro | Colin Munro with the Sydney Sixers.jpg | wikidata_p18 |
+| AS Yadav | Arjun Yadav | - | - |
+| KS Williamson | Kane Williamson | Kane Williamson in 2019.jpg | wikidata_p18 |
+| Kamran Akmal | Kamran Akmal | Kamran akmal.jpg | wikidata_p18 |
+| AD Mascarenhas | Dimitri Mascarenhas | - | - |
