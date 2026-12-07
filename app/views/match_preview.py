@@ -482,6 +482,13 @@ def render() -> None:
         "🏏 Match Preview",
         "Pick two teams and a venue. Every number is built from historical IPL ball-by-ball data.",
     )
+    st.info(
+        "**How to use:** Pick two teams and a venue (or “All stadiums”). The page shows "
+        "head-to-head records, venue scoring and toss trends, recent form, likely XIs you "
+        "can customise, 22 player cards with context stats, and key batter-vs-bowler matchups. "
+        "Swap players in the XI selectors to test your own combinations.",
+        icon="💡",
+    )
     team1, team2, venue = _team_controls()
 
     result = data.team_preview(team1, team2, venue)
