@@ -1,7 +1,8 @@
 """Build ball-by-ball chase states for win-probability modelling.
 
-Reads from the analytics database (``data/ipl.db``) and produces a flat table of
-chase states: one row per ball of the 2nd innings of a normal, decided match.
+Reads from the compact app database (``data/app/ipl_app.db``) and produces a
+flat table of chase states: one row per ball of the 2nd innings of a normal,
+decided match.
 
 Every row represents the state of the chase *after* that ball was completed,
 and the label is whether the chasing team went on to win the match.
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config import DB_PATH
+from src.config import APP_DATA_PATH
 
 # A T20 innings has 120 legal balls (20 overs x 6).
 MAX_LEGAL_BALLS = 120
@@ -33,25 +34,38 @@ TEST_MIN_SEASON = 2025
 
 
 def _load_frames() -> pd.DataFrame:
-    """Join deliveries with match facts, keeping normal decided matches only."""
-    connection = sqlite3.connect(DB_PATH)
+    """Join deliveries with match facts, keeping normal decided matches only.
+
+    The compact app database stores team/venue/winner as integer IDs, so we
+    join the lookup tables to recover names. Only ``data/app/ipl_app.db`` is
+    read (tracked by git); ``data/ipl.db`` is build-time only and never read
+    at runtime.
+    """
+    connection = sqlite3.connect(APP_DATA_PATH)
     try:
         deliveries = pd.read_sql_query(
             """
             SELECT d.match_id, d.innings, d.over_number, d.delivery_in_over,
-                   d.batting_team, d.bowling_team, d.total_runs,
-                   d.is_wicket, d.is_legal_ball
+                   bt.team_name AS batting_team, bw.team_name AS bowling_team,
+                   d.total_runs, d.is_wicket, d.is_legal_ball
             FROM deliveries d
+            JOIN teams bt ON bt.team_id = d.batting_team_id
+            JOIN teams bw ON bw.team_id = d.bowling_team_id
             WHERE d.is_super_over = 0
             """,
             connection,
         )
         matches = pd.read_sql_query(
             """
-            SELECT match_id, season_year, date, venue, team1, team2, winner,
-                   result_type
-            FROM matches
-            WHERE result_type = 'normal'
+            SELECT m.match_id, m.season_year, m.date, v.venue,
+                   t1.team_name AS team1, t2.team_name AS team2,
+                   w.team_name AS winner, m.result_type
+            FROM matches m
+            JOIN venues v ON v.venue_id = m.venue_id
+            JOIN teams t1 ON t1.team_id = m.team1_id
+            JOIN teams t2 ON t2.team_id = m.team2_id
+            LEFT JOIN teams w ON w.team_id = m.winner_id
+            WHERE m.result_type = 'normal'
             """,
             connection,
         )
@@ -205,7 +219,7 @@ def get_match_chase_states(match_id: int) -> pd.DataFrame:
     if match_chase.empty:
         return match_chase
     # Re-attach over/ball labels and runs per ball from the raw deliveries.
-    connection = sqlite3.connect(DB_PATH)
+    connection = sqlite3.connect(APP_DATA_PATH)
     try:
         labels = pd.read_sql_query(
             """

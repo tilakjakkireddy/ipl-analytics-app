@@ -1,10 +1,7 @@
-﻿pandas==2.2.3
+﻿# Runtime dependencies (needed to run the Streamlit app).
+# Streamlit Community Cloud runs: streamlit run app/streamlit_app.py
+pandas==2.2.3
 plotly==5.24.1
 streamlit==1.41.1
-sqlalchemy==2.0.36
 scikit-learn==1.5.2
 python-dotenv==1.0.1
-jupyter==1.1.1
-requests==2.32.3
-pytest==8.3.4
-pillow==11.3.0

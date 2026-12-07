@@ -19,7 +19,7 @@ import streamlit as st
 from app import components, data, theme
 from src import model_data
 from src.config import ALL_STADIUMS_LABEL
-from src.train_model import feature_columns
+from src.train_model import METADATA_PATH, MODEL_PATH, feature_columns
 
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models"
 MODEL_PATH = MODEL_DIR / "chase_win_probability.joblib"
@@ -141,7 +141,7 @@ def _cached_model():
             "it first."
         )
     try:
-        metadata_path = MODEL_PATH.with_suffix(".json")
+        metadata_path = METADATA_PATH
         import json
 
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
