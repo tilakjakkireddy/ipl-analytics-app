@@ -783,3 +783,67 @@ with ROC-AUC 0.4705 (below random). The rating adds no predictive value on
 recent IPL seasons. A good analyst reports failure honestly instead of
 overclaiming.
 
+---
+## Phase 5b - Win Predictor page
+
+### What was built
+- `app/views/win_predictor.py`: new page added to `st.navigation` as "Win
+  Predictor" (icon 📈, url_path `win-predictor`), with three tabs:
+  - **Live chase**: inputs batting team, bowling team, target, current score,
+    overs completed (e.g. `12.3`), wickets lost. Impossible inputs are
+    validated with friendly error messages (score > target, overs > 20, all
+    out, target already reached). Outputs an animated probability bar for both
+    teams, runs needed, balls left, required vs current run rate, a
+    plain-language "what drives this number", and what-if controls (+20 runs,
+    lose a wicket, reset).
+  - **Historical replay**: pick a past match (200 most recent decided chases)
+    and trace the chasing team's win-probability curve ball by ball, with
+    wickets marked as red X's and a 50% reference line.
+  - **Pre-match**: pick two teams and a venue (or All stadiums) and show the
+    Elo-style pre-match estimate with its confidence label (honestly low
+    confidence on recent seasons).
+- Disclaimer: "Statistical estimate from historical data (2008-2026). Learning
+  and analysis only, not betting advice." (renders via `theme.disclaimer`).
+- Model loaded once per session with `st.cache_resource` so the page loads
+  fast; `src.train_model.load_model()` trains on first use if the artifact is
+  missing.
+- Registered in `app/views/__init__.py` and `app/streamlit_app.py`.
+- `tests/test_app.py`: `win_predictor` added to the page modules list so the
+  AppTest smoke test covers it.
+
+### Why it was built this way
+- The chase model probabilities come only from the Phase 5a gradient booster
+  trained on historical 2nd innings; no future data leaks into a live state.
+- `st.cache_resource` keeps the model in memory for the session, so switching
+  tabs or re-running inputs doesn't reload the 0.21 MB joblib artifact.
+- Impossible-input validation prevents the model from being fed nonsensical
+  states (e.g. score above target) and instead shows a friendly message.
+- The pre-match Elo is reused from Phase 5a with its honest low-confidence
+  label, so the page never overclaims predictive power.
+
+### Key concepts
+- `st.cache_resource` for heavy model artifacts loaded once per session.
+- `st.tabs` for related but distinct modes (live / replay / pre-match).
+- Input validation before model inference.
+- Honest confidence labels carried from model assessment into the UI.
+
+### Interview questions
+**1. Why load the model with `st.cache_resource` instead of on every run?**
+The model artifact is small (0.21 MB) but loading and unpickling it is not
+free. A chase page is interactive: the user adjusts inputs and expects an
+instant response. Caching the loaded model in session memory means the first
+interaction pays the load cost once and every subsequent what-if is instant.
+
+**2. How do you handle impossible inputs in the live chase?**
+Before calling the model, `_validate_inputs` checks the score cannot exceed
+the target, overs cannot exceed 20.0, wickets cannot exceed 10, and the chase
+cannot be "complete but target not reached". Any violation shows a friendly
+`st.error` and returns early, so the model is never fed a state it wasn't
+trained on.
+
+**3. Why is the pre-match confidence labeled "low confidence"?**
+Because the Phase 5a assessment showed the Elo model scores below a coin flip
+on held-out recent seasons (ROC-AUC 0.4705). Displaying it as a high-confidence
+prediction would be misleading; the page shows the number but pairs it with an
+honest caveat.
+

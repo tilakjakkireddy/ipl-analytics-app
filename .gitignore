@@ -37,6 +37,9 @@ data/players/cache/
 # Local source photos (large originals); resized copies live in app/static/players
 data/players/images/
 
+# Streamlit runtime logs
+streamlit*.log
+
 # Trained models (rebuild with src/train_model.py)
 models/*.joblib
 models/*.json

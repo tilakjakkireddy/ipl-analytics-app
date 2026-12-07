@@ -9,6 +9,7 @@ from app.views import (
     player_compare,
     team_analysis,
     venue_analysis,
+    win_predictor,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "player_compare",
     "team_analysis",
     "venue_analysis",
+    "win_predictor",
 ]

@@ -191,3 +191,59 @@ def feature_columns() -> list[str]:
 
 
 LABEL_COLUMN = "chase_win"
+
+
+def get_match_chase_states(match_id: int) -> pd.DataFrame:
+    """Return per-ball chase states for one match's 2nd innings.
+
+    Includes the model features plus over/ball labels and the actual runs
+    scored on each ball, so the UI can draw the win-probability curve and
+    mark wicket events.
+    """
+    chase = build_chase_states()
+    match_chase = chase[chase["match_id"] == match_id].copy()
+    if match_chase.empty:
+        return match_chase
+    # Re-attach over/ball labels and runs per ball from the raw deliveries.
+    connection = sqlite3.connect(DB_PATH)
+    try:
+        labels = pd.read_sql_query(
+            """
+            SELECT match_id, over_number, delivery_in_over, total_runs, is_wicket
+            FROM deliveries
+            WHERE match_id = ? AND innings = 2 AND is_super_over = 0
+            ORDER BY over_number, delivery_in_over
+            """,
+            connection,
+            params=(match_id,),
+        )
+    finally:
+        connection.close()
+    if not labels.empty:
+        labels["ball_index"] = range(len(labels))
+        match_chase = match_chase.reset_index(drop=True)
+        match_chase["ball_index"] = range(len(match_chase))
+        match_chase = match_chase.merge(
+            labels[["ball_index", "over_number", "delivery_in_over", "total_runs", "is_wicket"]],
+            on="ball_index",
+            how="left",
+        ).drop(columns=["ball_index"])
+    return match_chase
+
+
+def overs_to_balls(overs_text: str) -> int:
+    """Convert an ``overs.completed`` label (e.g. ``12.3``) to legal balls."""
+    overs_text = str(overs_text).strip()
+    if "." in overs_text:
+        over_part, ball_part = overs_text.split(".", 1)
+        balls = int(over_part) * 6 + int(ball_part)
+    else:
+        balls = int(overs_text) * 6
+    return balls
+
+
+def balls_to_overs(balls: int) -> str:
+    """Convert legal balls to an ``overs.completed`` label (e.g. ``12.3``)."""
+    overs = balls // 6
+    ball_in_over = balls % 6
+    return f"{overs}.{ball_in_over}"

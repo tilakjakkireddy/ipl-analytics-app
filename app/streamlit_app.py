@@ -37,6 +37,7 @@ from app.views import (  # noqa: E402
     player_compare,
     team_analysis,
     venue_analysis,
+    win_predictor,
 )
 
 theme.inject_theme()
@@ -48,6 +49,12 @@ PAGES = [
         icon="🏏",
         url_path="match-preview",
         default=True,
+    ),
+    st.Page(
+        win_predictor.render,
+        title="Win Predictor",
+        icon="📈",
+        url_path="win-predictor",
     ),
     st.Page(
         team_analysis.render,

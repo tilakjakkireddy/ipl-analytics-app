@@ -19,6 +19,7 @@ PAGE_MODULES = [
     "venue_analysis",
     "phase_analysis",
     "about",
+    "win_predictor",
 ]
 
 

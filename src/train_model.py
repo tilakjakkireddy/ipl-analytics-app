@@ -236,5 +236,12 @@ def train() -> dict[str, object]:
     return metadata
 
 
+def load_model() -> object:
+    """Load the saved chase win-probability model (or train it if missing)."""
+    if not MODEL_PATH.exists():
+        train()
+    return joblib.load(MODEL_PATH)
+
+
 if __name__ == "__main__":
     train()
