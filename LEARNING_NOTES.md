@@ -638,3 +638,68 @@ sentinel lets the app show overall head-to-head, form, XIs, and player cards, pl
 a real stadium-by-stadium breakdown, while explicitly marking venue-only rules
 as "not selected". This keeps the analysis honest and makes the limitation
 visible to the user.
+
+---
+## Phase 4c - Venue-specific head-to-head and photo pipeline
+
+### What was built
+- `src/preview.py` `team_preview()` returns both `head_to_head_overall` and
+  `head_to_head_at_venue`. The Match Preview UI (`app/views/match_preview.py`)
+  renders the at-venue head-to-head as the main card when a stadium is selected
+  (RCB vs SRH: 27 overall vs 9 at M Chinnaswamy Stadium), with overall as the
+  secondary card. Venue-dependent numbers are labelled "at <venue>" vs
+  "overall" so the two are never mixed.
+- `src/build_player_profiles.py` photo pipeline (Phase 4c):
+  - Source 4: Wikipedia article lead image via enwiki pageimages (sitelink)
+  - Source 5: strict Wikimedia Commons search (full name + cricket signal +
+    free licence required)
+  - Local override folder `data/players/images/` (resized to <=300 px,
+    copied to `app/static/players/`)
+  - Dead links dropped via `validate_image_url()` at build time
+  - Wrong-person check printed: 25 random players with full name vs image
+    title vs source in `docs/player_profiles.md`
+- Regenerated `data/players/player_profiles.csv` and the `player_profiles`
+  table in `data/app/ipl_app.db` with the Phase 4c schema
+  (`image_source`, `image_title` columns).
+- Photo coverage: 359 -> 360 players (44.5% -> 44.6%)
+  - 359 from Wikidata P18, 1 new from Wikipedia lead image
+
+### Why it was built this way
+- Venue-specific head-to-head is a real historical fact; the overall record is
+  a separate career fact. Showing them side by side, clearly labelled, avoids
+  mixing incomparable scopes.
+- Photos are resolved once at build time from Wikipedia/Wikimedia Commons only
+  (no ESPNcricinfo, Getty, or other scraping). Every remote URL is validated,
+    strict matching requires full name + cricket evidence + free licence, and
+  local overrides win over every automatic source.
+- The wrong-person check makes bad image matches visible to a human reviewer
+  before the data ships.
+
+### Key concepts
+- Sentinel vs real venue: "All stadiums" skips venue numbers; a real stadium
+  shows at-venue numbers labelled "at <venue>".
+- Build-time enrichment: network calls happen during the build, never in the
+  running app, so the UI never waits on public APIs.
+- Licence-aware image sourcing: only free-licence Wikimedia Commons images are
+  used, with the file page as credit link and licence stored separately.
+
+### Interview questions
+**1. Why show head-to-head overall and at-venue side by side?**
+They answer different questions. Overall is the career record across all
+grounds; at-venue is the record at one specific stadium. Mixing them would
+mislead (e.g., RCB vs SRH is 27 overall but only 9 at Chinnaswamy). Clear
+labels ("overall" vs "at <venue>") keep the scopes distinct.
+
+**2. Why resolve photos at build time instead of in the app?**
+The app must load fast on Streamlit Cloud and never depend on external APIs
+at runtime. Wikidata/Commons calls are slow and rate-limited, so resolving
+once at build time and storing URLs in SQLite keeps the app responsive and
+robust against API outages.
+
+**3. How does the strict Commons search avoid wrong-person matches?**
+It requires three things together: the full name in the file metadata
+(`_name_in`), a cricket signal in the filename/description/object_name
+(`_has_cricket_signal`), and a free licence (`_is_free_license`). A candidate
+failing any check is skipped, so a same-named non-cricketer or fair-use image
+never ships.
+
