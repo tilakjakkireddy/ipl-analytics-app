@@ -235,6 +235,4 @@ Image licences vary; each photo links to its Commons file page.
 
 ## License
 
-This is an independent learning project for portfolio purposes. Not affiliated
-with the IPL, BCCI, or any franchise. For learning and analysis only, not
-betting advice.
+This is an independent learning project for portfolio purposes. Independent project. Not affiliated with or endorsed by the BCCI or the IPL. For learning and analysis only, not betting advice.
