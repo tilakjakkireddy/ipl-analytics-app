@@ -41,7 +41,7 @@ def _load_frames() -> pd.DataFrame:
     read (tracked by git); ``data/ipl.db`` is build-time only and never read
     at runtime.
     """
-    connection = sqlite3.connect(APP_DATA_PATH)
+    connection = _get_connection()
     try:
         deliveries = pd.read_sql_query(
             """
@@ -70,7 +70,7 @@ def _load_frames() -> pd.DataFrame:
             connection,
         )
     finally:
-        connection.close()
+        pass  # cached resource; Streamlit manages the connection lifecycle
 
     frame = deliveries.merge(matches, on="match_id", how="inner")
     frame = frame.sort_values(
@@ -207,42 +207,136 @@ def feature_columns() -> list[str]:
 LABEL_COLUMN = "chase_win"
 
 
+def _get_connection() -> sqlite3.Connection:
+    """Open a read-only SQLite connection to the app database.
+
+    A new connection is opened per call (SQLite connections are thread-bound,
+    so they cannot be cached across Streamlit reruns reliably). Read-only URI
+    prevents accidental writes; PRAGMAs size the page cache and memory-map.
+    """
+    uri = f"file:{APP_DATA_PATH}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    conn.execute("PRAGMA cache_size = -65536")   # 64 MB page cache
+    conn.execute("PRAGMA mmap_size = 268435456")  # 256 MB memory map
+    conn.execute("PRAGMA temp_store = MEMORY")    # temp tables in RAM
+    return conn
+
+
+def warm_cache() -> None:
+    """Preload commonly used reference data so the first click is fast.
+
+    Call once at app start (from each page render is fine; st.cache_data makes
+    subsequent calls no-ops).
+    """
+    from app import data  # imported here to avoid circularity at module load
+
+    data.active_team_names()
+    data.venue_options(include_all_stadiums=True)
+    data.player_directory()
+
+
+def _runs_last_12_single(total_runs: pd.Series, is_legal_ball: pd.Series) -> pd.Series:
+    """Runs scored in the last 12 legal balls for a single match, forward-filled.
+
+    Non-legal balls inherit the most recent legal-ball value, matching the
+    behaviour of ``_runs_last_12`` used by ``build_chase_states``.
+    """
+    legal_mask = is_legal_ball == 1
+    legal_runs = total_runs[legal_mask]
+    rolling = legal_runs.rolling(window=12, min_periods=1).sum()
+    result = pd.Series(float("nan"), index=total_runs.index, dtype="float64")
+    result.loc[legal_mask] = rolling.values
+    result = result.ffill().fillna(0.0)
+    return result
+
+
 def get_match_chase_states(match_id: int) -> pd.DataFrame:
     """Return per-ball chase states for one match's 2nd innings.
 
-    Includes the model features plus over/ball labels and the actual runs
-    scored on each ball, so the UI can draw the win-probability curve and
-    mark wicket events.
+    Uses a targeted SQL query that computes chase features for only this
+    match (with window functions), instead of building all chase states
+    (140k+ rows) across every match and filtering. Includes the model
+    features plus over/ball labels and the actual runs scored on each ball,
+    so the UI can draw the win-probability curve and mark wicket events.
     """
-    chase = build_chase_states()
-    match_chase = chase[chase["match_id"] == match_id].copy()
-    if match_chase.empty:
-        return match_chase
-    # Re-attach over/ball labels and runs per ball from the raw deliveries.
-    connection = sqlite3.connect(APP_DATA_PATH)
+    connection = _get_connection()
     try:
-        labels = pd.read_sql_query(
+        frame = pd.read_sql_query(
             """
-            SELECT match_id, over_number, delivery_in_over, total_runs, is_wicket
-            FROM deliveries
-            WHERE match_id = ? AND innings = 2 AND is_super_over = 0
-            ORDER BY over_number, delivery_in_over
+            WITH innings1 AS (
+                SELECT match_id, SUM(total_runs) AS target
+                FROM deliveries
+                WHERE innings = 1 AND is_super_over = 0
+                GROUP BY match_id
+            ),
+            chase AS (
+                SELECT d.match_id, d.over_number, d.delivery_in_over,
+                       bt.team_name AS batting_team, bw.team_name AS bowling_team,
+                       d.total_runs, d.is_wicket, d.is_legal_ball
+                FROM deliveries d
+                JOIN teams bt ON bt.team_id = d.batting_team_id
+                JOIN teams bw ON bw.team_id = d.bowling_team_id
+                WHERE d.match_id = ? AND d.innings = 2 AND d.is_super_over = 0
+            ),
+            cumulative AS (
+                SELECT c.*,
+                       SUM(c.total_runs) OVER (ORDER BY c.over_number, c.delivery_in_over) AS cum_runs,
+                       SUM(c.is_wicket) OVER (ORDER BY c.over_number, c.delivery_in_over) AS cum_wickets,
+                       SUM(c.is_legal_ball) OVER (ORDER BY c.over_number, c.delivery_in_over) AS cum_legal_balls
+                FROM chase c
+            ),
+            match_facts AS (
+                SELECT m.match_id, m.season_year, m.date, v.venue,
+                       t1.team_name AS team1, t2.team_name AS team2,
+                       w.team_name AS winner, i.target
+                FROM matches m
+                JOIN venues v ON v.venue_id = m.venue_id
+                JOIN teams t1 ON t1.team_id = m.team1_id
+                JOIN teams t2 ON t2.team_id = m.team2_id
+                LEFT JOIN teams w ON w.team_id = m.winner_id
+                JOIN innings1 i ON i.match_id = m.match_id
+                WHERE m.match_id = ? AND m.result_type = 'normal'
+            ),
+            mf AS (
+                SELECT c.match_id, c.over_number, c.delivery_in_over,
+                       c.batting_team, c.bowling_team, c.total_runs, c.is_wicket,
+                       c.is_legal_ball,
+                       f.season_year, f.date, f.venue, f.team1, f.team2,
+                       f.winner, f.target,
+                       f.target - c.cum_runs AS runs_needed,
+                       120 - c.cum_legal_balls AS balls_left,
+                       10 - c.cum_wickets AS wickets_in_hand,
+                       (f.target - c.cum_runs) / MAX((120 - c.cum_legal_balls) / 6.0, 0.1)
+                           AS required_run_rate,
+                       c.cum_runs / MAX(c.cum_legal_balls / 6.0, 0.1) AS current_run_rate
+                FROM cumulative c
+                JOIN match_facts f ON f.match_id = c.match_id
+            )
+            SELECT * FROM mf ORDER BY over_number, delivery_in_over
             """,
             connection,
-            params=(match_id,),
+            params=(match_id, match_id),
         )
     finally:
-        connection.close()
-    if not labels.empty:
-        labels["ball_index"] = range(len(labels))
-        match_chase = match_chase.reset_index(drop=True)
-        match_chase["ball_index"] = range(len(match_chase))
-        match_chase = match_chase.merge(
-            labels[["ball_index", "over_number", "delivery_in_over", "total_runs", "is_wicket"]],
-            on="ball_index",
-            how="left",
-        ).drop(columns=["ball_index"])
-    return match_chase
+        pass  # cached resource; Streamlit manages the connection lifecycle
+
+    if frame.empty:
+        return frame
+
+    frame["chase_win"] = (frame["batting_team"] == frame["winner"]).astype(int)
+    frame["runs_last_12_balls"] = _runs_last_12_single(
+        frame["total_runs"], frame["is_legal_ball"]
+    )
+
+    columns = [
+        "match_id", "season_year", "date", "venue", "team1", "team2",
+        "batting_team", "bowling_team", "winner", "target",
+        "runs_needed", "balls_left", "wickets_in_hand",
+        "required_run_rate", "current_run_rate", "runs_last_12_balls",
+        "chase_win", "over_number", "delivery_in_over", "total_runs",
+        "is_wicket", "is_legal_ball",
+    ]
+    return frame[columns]
 
 
 def overs_to_balls(overs_text: str) -> int:

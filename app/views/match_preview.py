@@ -8,7 +8,7 @@ import streamlit as st
 
 from app import components, data, theme
 from app.sidebar import get_filters
-from src import preview
+from src import model_data, preview
 from src.config import ALL_STADIUMS_LABEL
 
 TEAM1_DEFAULT = "Royal Challengers Bengaluru"
@@ -376,14 +376,48 @@ def _render_xi_cards(
     selected: list[str],
     opponent_xi: list[str],
 ) -> None:
-    """Render every selected player's expandable card."""
+    """Render every selected player's lightweight tile, computing full cards
+    lazily only when the user asks for details.
+
+    Full player cards run several aggregate queries (venue, opponent, form,
+    phase, matchups). Computing all 22 eagerly on every render is the biggest
+    cost of this page, so cards are cached in session state and only built on
+    demand.
+    """
     accent = theme.team_color(team)
     if not selected:
         components.friendly_empty("No XI selected yet.")
         return
+
+    computed_key = f"computed_cards_{team}"
+    computed = set(st.session_state.get(computed_key, []))
+
     for player in selected:
-        card = data.player_card(player, team, opponent, venue, opponent_xi)
-        components.render_player_card(card, accent)
+        card_key = f"player_card_{team}_{player}"
+        display = data.display_name(player)
+        role = data.player_role(player)
+        with st.expander(
+            f"{display} · {role.title()}"
+            + (" · details loaded" if player in computed else "")
+        ):
+            if player in computed:
+                card = st.session_state.get(card_key)
+                if card is not None:
+                    components.render_player_card(card, accent)
+            else:
+                if st.button(
+                    "Show player details",
+                    key=f"btn_details_{team}_{player}",
+                    use_container_width=True,
+                ):
+                    card = data.player_card(
+                        player, team, opponent, venue, opponent_xi
+                    )
+                    new_computed = set(computed)
+                    new_computed.add(player)
+                    st.session_state[computed_key] = list(new_computed)
+                    st.session_state[card_key] = card
+                    st.rerun()
 
 
 @st.fragment
@@ -478,6 +512,7 @@ def _render_matchups(
 
 def render() -> None:
     get_filters()
+    model_data.warm_cache()
     theme.page_header(
         "🏏 Match Preview",
         "Pick two teams and a venue. Every number is built from historical IPL ball-by-ball data.",

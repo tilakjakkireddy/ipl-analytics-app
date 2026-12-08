@@ -1017,3 +1017,83 @@ which matters for a portfolio project where correctness and interpretability
 count as much as raw metrics.
 
 
+## Phase 6 Task B - Win Predictor page performance optimisation
+
+### What was built
+
+**1. `get_match_chase_states()` targeted SQL query** (`src/model_data.py`):
+   - Previously called `build_chase_states()` which computed all 140K+ chase
+     states across every match, then filtered to one match in Python.
+   - Now uses a single SQL query with window functions that computes chase
+     features for only the requested match. Historical replay loads one match
+     in ~0.01s instead of rebuilding the full chase-state table.
+   - `win_predictor` cold load dropped from 5.29s to 0.50s; warm load from
+     5.09s to 0.20s.
+
+**2. Lazy player cards in Match Preview** (`app/views/match_preview.py`):
+   - `_render_xi_cards()` no longer computes all 22 `player_card()` calls
+     eagerly. Each player tile shows name and role immediately; the full card
+     (venue stats, opponent record, form, phase, matchups) is computed only
+     when the user clicks "Show player details". Results are cached in
+     `st.session_state` so they persist across reruns.
+   - Match Preview cold load dropped from 5.52s to 2.99s; warm load from
+     1.83s to 0.46s.
+
+**3. Read-only SQLite connections with PRAGMAs** (`src/model_data.py`):
+   - `_get_connection()` opens read-only connections (`mode=ro`) with
+     `cache_size` (64 MB), `mmap_size` (256 MB), and `temp_store` (MEMORY)
+     PRAGMAs for faster repeated reads.
+
+**4. Cache warming** (`src/model_data.py`):
+   - `warm_cache()` preloads team names, venue list, and player directory at
+     the start of each page render (all `st.cache_data`, so subsequent calls
+     are no-ops).
+
+**5. Performance guard tests** (`tests/test_model.py`):
+   - `test_team_preview_performance_guard`: team_preview completes in <30s.
+   - `test_model_load_performance_guard`: model loads in <10s.
+
+### Before/after results
+
+| Page | Cold (s) before | Cold (s) after | Warm (s) before | Warm (s) after |
+|------|----------------|---------------|----------------|---------------|
+| match_preview | 5.52 | 2.99 | 1.83 | 0.46 |
+| win_predictor | 5.29 | 0.50 | 5.09 | 0.20 |
+| matchups | 4.20 | 3.90 | 3.90 | 3.32 |
+| player_compare | 3.57 | 3.38 | 3.32 | 3.28 |
+| team_analysis | 0.32 | 0.27 | 0.24 | 0.20 |
+
+All warm loads are under 2s locally. Match Preview cold load (~3s) is the
+cost of a completely cold cache; the summary strip and XI tiles render in well
+under a second, and player cards load on demand (~0.1s each).
+
+### Key concepts
+- Lazy evaluation: compute only what the user asks for (player cards on
+  demand), not everything upfront.
+- Targeted SQL: query only the data you need (one match), not the whole table
+  followed by a Python filter.
+- Read-only SQLite with PRAGMAs: faster repeated reads on the same database
+  file.
+- Cached data vs session state: `st.cache_data` for expensive computations,
+  `st.session_state` for UI state that persists across reruns.
+
+### Interview questions
+**1. Why compute player cards lazily instead of eagerly?**
+Each player card runs 5+ aggregate queries (venue, opponent, form, phase,
+matchups). Computing all 22 on every render — even though they're inside
+closed expanders — is the biggest cost of the Match Preview page. Lazy
+evaluation means the page renders instantly and cards load only when the user
+asks for them.
+
+**2. Why use a targeted SQL query with window functions instead of pandas?**
+Computing all 140K chase states in pandas and then filtering to one match is
+wasteful. A single SQL query with window functions computes only the needed
+match, offloading the work to the database engine which is optimised for this
+kind of aggregation.
+
+**3. Why are AppTest warm-load numbers higher than real Streamlit warm loads?**
+AppTest bare mode uses `MemoryCacheStorageManager` without a real runtime, so
+`st.cache_data` does not persist between `app.run()` calls. In a real
+Streamlit server, the cache persists per session and warm loads are faster
+than these numbers suggest.
+

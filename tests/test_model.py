@@ -15,8 +15,10 @@ from pathlib import Path
 import joblib
 import pandas as pd
 import pytest
+import time
 from sklearn.metrics import log_loss
 
+from app import data
 from src import model_data, prematch
 from src.model_data import (
     LABEL_COLUMN,
@@ -330,6 +332,36 @@ def test_prematch_first_match_uses_starting_rating() -> None:
     first = frame.iloc[0]
     assert first["team1_rating_pre"] == START_RATING
     assert first["team2_rating_pre"] == START_RATING
+
+
+# ---------------------------------------------------------------------------
+# Performance guard: core functions must complete within generous thresholds
+# ---------------------------------------------------------------------------
+
+
+def test_team_preview_performance_guard() -> None:
+    """team_preview must complete within a generous threshold on cold load.
+
+    This is a regression guard, not a precise benchmark. The threshold is
+    deliberately loose (30 s) so the test is not flaky; in practice the
+    function should complete in well under a second on warm cache and a few
+    seconds cold.
+    """
+    start = time.perf_counter()
+    data.team_preview("Royal Challengers Bengaluru", "Sunrisers Hyderabad", "M Chinnaswamy Stadium")
+    elapsed = time.perf_counter() - start
+    assert elapsed < 30.0, f"team_preview took {elapsed:.2f}s (threshold: 30 s)"
+
+
+def test_model_load_performance_guard() -> None:
+    """The saved chase model must load within a generous threshold."""
+    from src.train_model import load_model, MODEL_PATH
+
+    assert MODEL_PATH.exists(), "model file missing"
+    start = time.perf_counter()
+    load_model()
+    elapsed = time.perf_counter() - start
+    assert elapsed < 10.0, f"model load took {elapsed:.2f}s (threshold: 10 s)"
 
 
 if __name__ == "__main__":

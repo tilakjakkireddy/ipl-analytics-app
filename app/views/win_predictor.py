@@ -17,6 +17,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from app import components, data, theme
+from app.sidebar import get_filters
 from src import model_data
 from src.config import ALL_STADIUMS_LABEL
 from src.train_model import METADATA_PATH, MODEL_PATH, feature_columns
@@ -562,6 +563,8 @@ def _prematch_tab() -> None:
 
 def render() -> None:
     """Render the Win Predictor page."""
+    get_filters()
+    model_data.warm_cache()
     theme.page_header(
         "📈 Win Predictor",
         "Chase win probability from historical IPL data (2008-2026).",
